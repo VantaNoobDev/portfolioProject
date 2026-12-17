@@ -86,6 +86,9 @@
       },
       "Network": {
         "$className": "Folder",
+        "CameraPackets": {
+          "$path": "src/network/CameraPackets.luau"
+        },
         "MovementPackets": {
           "$path": "src/network/MovementPackets.luau"
         }

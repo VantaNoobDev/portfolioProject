@@ -16,11 +16,11 @@ export type MovementConfig = {
 }
 
 const Config: MovementConfig = {
-	MaxSpeed = 100,
-	Acceleration = 10,
+	MaxSpeed = 30,
+	Acceleration = 1,
 
-	MinFov = 70,
-	MaxFov = 90,
+	MinFov = 60,
+	MaxFov = 80,
 
 	Hotkeys = {
 		Sprint = Enum.KeyCode.LeftShift,

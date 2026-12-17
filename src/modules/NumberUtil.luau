@@ -55,4 +55,13 @@ function NumberUtil.FormatWithCommas(Value: number): string
 	return Sign .. Digits
 end
 
+function NumberUtil.LoopSigmoid(LoopCount: number, MinVal: number, MaxVal: number, Rate: number?): number
+	local K = Rate or 0.5
+
+	local Raw = 1 / (1 + math.exp(-K * (LoopCount - 1)))
+	local Normalized = (Raw - 0.5) * 2
+
+	return MinVal + (MaxVal - MinVal) * Normalized
+end
+
 return table.freeze(NumberUtil)

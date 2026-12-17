@@ -16,6 +16,10 @@ return table.freeze(ByteNetMax.defineNamespace("Movement", function()
 			AttemptDash = ByteNetMax.definePacket({
 				value = ByteNetMax.nothing,
 			}),
+
+			TestWalkSpeed = ByteNetMax.definePacket({
+				value = ByteNetMax.uint8,
+			}),
 		},
 	}
 end))

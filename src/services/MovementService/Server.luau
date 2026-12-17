@@ -56,6 +56,7 @@ const _dashLimiter = RateLimiter.new(Utils.DASH_RATE_LIMIT, Utils.DASH_RATE_REFI
 
 --// Private states //
 local _initPromise: any = nil
+local _characterConnections: { [unknown | number]: RBXScriptConnection } = {}
 
 const function createRuntime(Player: Player): PlayerRuntime
 	const SprintStates = StateMachine.new({
@@ -143,6 +144,23 @@ const function addPlayer(Player: Player)
 	end
 
 	_runtimes[Player] = createRuntime(Player)
+
+	local CharacterConnection = Player.CharacterAdded:Connect(function(Character: Model)
+		local Humanoid = Character:WaitForChild("Humanoid") :: Humanoid
+
+		task.spawn(function()
+			while task.wait(1) do
+				if _runtimes[Player] and not _runtimes[Player].SprintStates:Is("Sprinting") then
+					Humanoid.WalkSpeed = 16
+
+					Network.packets.TestWalkSpeed.sendTo(Humanoid.WalkSpeed, Player)
+				else
+					continue
+				end
+			end
+		end)
+	end)
+	_characterConnections[Player.UserId] = CharacterConnection
 end
 
 const function removePlayer(Player: Player)
@@ -153,6 +171,10 @@ const function removePlayer(Player: Player)
 		Runtime.SprintStates:Destroy()
 		Runtime.CrouchStates:Destroy()
 		Runtime.DashStates:Destroy()
+	end
+
+	if _characterConnections[Player.UserId] then
+		_characterConnections[Player.UserId]:Disconnect()
 	end
 
 	_sprintLimiter:Remove(Player)

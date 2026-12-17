@@ -1,12 +1,14 @@
 --!strict
 --!native
-
 const Promise = require("@game/ReplicatedStorage/Packages/Promise")
 
 const ObjectPool = require("@game/ReplicatedStorage/Shared/Modules/ObjectPool")
 
 const MovementService = require("@game/ServerScriptService/Services/MovementService/MovementServiceServer")
 const Utils = require("@game/ReplicatedStorage/Shared/Services/MovementService/MovementServiceUtils")
+const Network = require("@game/ReplicatedStorage/Network/CameraPackets")
+const Config = require("@game/ReplicatedStorage/Shared/Config/MovementConfig")
+const NumberUtil = require("@game/ReplicatedStorage/Shared/Modules/NumberUtil")
 
 const _template = Instance.new("LinearVelocity")
 _template.Name = "DashVelocity"
@@ -25,6 +27,7 @@ const NORMAL_SPEED: number = 16
 const SPRINT_SPEED: number = 24
 const CROUCH_SPEED: number = 8
 
+local _state: string
 local _pool: any = nil
 
 const function createPool()
@@ -42,60 +45,77 @@ const function createPool()
 	end, Utils.CLIENT_POOL_WARM_COUNT)
 end
 
-MovementService.SprintStarted:Connect(function(Player)
-	local Character = Player.Character
-	if not Character then
-		return
-	end
+const _sprintThreads: { [Player]: thread } = {}
 
-	local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+const function StopSprintLoop(Player: Player)
+	const Thread = _sprintThreads[Player]
+
+	if Thread then
+		task.cancel(Thread)
+		_sprintThreads[Player] = nil
+	end
+end
+
+MovementService.SprintStarted:Connect(function(Player)
+	StopSprintLoop(Player)
+
+	const Humanoid = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
+
 	if not Humanoid then
 		return
 	end
 
 	Humanoid.WalkSpeed = SPRINT_SPEED
+	Network.packets.TweenFOV.sendTo(Config.MaxFov, Player)
+
+	const StartTime = os.clock()
+
+	_sprintThreads[Player] = task.spawn(function()
+		while Humanoid.Parent and Humanoid.Health > 0 do
+			const Elapsed = os.clock() - StartTime
+
+			Humanoid.WalkSpeed =
+				NumberUtil.LoopSigmoid((Elapsed / 0.1) * Config.Acceleration, SPRINT_SPEED, Config.MaxSpeed)
+
+			task.wait(0.05)
+		end
+	end)
 end)
 
 MovementService.SprintEnded:Connect(function(Player)
-	local Character = Player.Character
-	if not Character then
-		return
+	StopSprintLoop(Player)
+
+	const Humanoid = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
+
+	if Humanoid then
+		Humanoid.WalkSpeed = NORMAL_SPEED
 	end
 
-	local Humanoid = Character:FindFirstChildOfClass("Humanoid")
-	if not Humanoid then
-		return
-	end
-
-	Humanoid.WalkSpeed = NORMAL_SPEED
+	Network.packets.TweenFOV.sendTo(Config.MinFov, Player)
 end)
 
 MovementService.CrouchStarted:Connect(function(Player)
-	local Character = Player.Character
-	if not Character then
-		return
-	end
-
-	local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+	const Humanoid = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
 	if not Humanoid then
 		return
 	end
 
 	Humanoid.WalkSpeed = CROUCH_SPEED
+
+	Network.packets.TweenFOV.sendTo(Config.MinFov, Player)
+	_state = "Crouching"
 end)
 
 MovementService.CrouchEnded:Connect(function(Player)
-	local Character = Player.Character
-	if not Character then
-		return
-	end
-
-	local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+	const Humanoid = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
 	if not Humanoid then
 		return
 	end
 
 	Humanoid.WalkSpeed = NORMAL_SPEED
+
+	Network.packets.TweenFOV.sendTo(70, Player)
+	_state = "Walking"
 end)
 
 MovementService.DashStarted:Connect(function(Player)
@@ -133,11 +153,14 @@ MovementService.DashStarted:Connect(function(Player)
 	AlignOrientation.RigidityEnabled = true
 	AlignOrientation.Parent = RootPart:FindFirstChild("DashAttachment") :: Attachment
 
+	_state = "Dashing"
+
 	task.delay(0.15, function()
 		DashVelocity.Enabled = false
 		DashVelocity.Parent = nil
 		AlignOrientation:Destroy()
 		_pool:Release(DashVelocity)
+		_state = "Walking"
 	end)
 end)
 

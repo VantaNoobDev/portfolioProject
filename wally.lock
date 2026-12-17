@@ -13,6 +13,11 @@ version = "4.0.0"
 dependencies = []
 
 [[package]]
+name = "ldgerrits/quickzone"
+version = "1.6.0-beta.1"
+dependencies = []
+
+[[package]]
 name = "leifstout/dataservicetyped"
 version = "1.1.0"
 dependencies = [["Networker", "leifstout/networker@0.3.1"], ["ProfileStore", "lm-loleris/profilestore@1.0.3"], ["Signal", "sleitnick/signal@2.0.3"]]
@@ -40,4 +45,4 @@ dependencies = []
 [[package]]
 name = "user/newproject"
 version = "0.1.0"
-dependencies = [["ByteNetMax", "elitriare/bytenet-max@1.0.0"], ["DataServiceTyped", "leifstout/dataservicetyped@1.1.0"], ["Promise", "evaera/promise@4.0.0"], ["Signal", "sleitnick/signal@2.0.3"], ["Trove", "sleitnick/trove@1.8.0"]]
+dependencies = [["ByteNetMax", "elitriare/bytenet-max@1.0.0"], ["DataServiceTyped", "leifstout/dataservicetyped@1.1.0"], ["Promise", "evaera/promise@4.0.0"], ["QuickZone", "ldgerrits/quickzone@1.6.0-beta.1"], ["Signal", "sleitnick/signal@2.0.3"], ["Trove", "sleitnick/trove@1.8.0"]]
