@@ -1,53 +1,61 @@
 --!strict
 --!native
-const Promise = require("@game/ReplicatedStorage/Packages/Promise")
 
+--[[
+	MovementController (server)
+	---------------------------
+	The *effects* of movement. It listens to MovementService's signals and turns them into physics:
+	WalkSpeed for sprint/crouch, a LinearVelocity for the dash. It never decides whether something is allowed
+	(MovementService already did), so there are no permission checks in here.
+]]
+
+--// Services //
+const Players = game:GetService("Players")
+
+--// Modules //
 const ObjectPool = require("@game/ReplicatedStorage/Shared/Modules/ObjectPool")
-
+const NumberUtil = require("@game/ReplicatedStorage/Shared/Modules/NumberUtil")
 const MovementService = require("@game/ServerScriptService/Services/MovementService/MovementServiceServer")
 const Utils = require("@game/ReplicatedStorage/Shared/Services/MovementService/MovementServiceUtils")
-const Network = require("@game/ReplicatedStorage/Network/CameraPackets")
 const Config = require("@game/ReplicatedStorage/Shared/Config/MovementConfig")
-const NumberUtil = require("@game/ReplicatedStorage/Shared/Modules/NumberUtil")
 
-const _template = Instance.new("LinearVelocity")
-_template.Name = "DashVelocity"
-_template.ForceLimitMode = Enum.ForceLimitMode.Magnitude
-_template.ForceLimitsEnabled = true
-_template.MaxForce = math.huge
-_template.RelativeTo = Enum.ActuatorRelativeTo.World
-_template.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-_template.VectorVelocity = Vector3.zero
-_template.Attachment0 = nil
-_template.Enabled = false
-_template.Visible = false
-_template.Parent = nil
+--// Constants //
+const RAMP_STEP = 0.05 -- seconds between speed updates while ramping up
+const RAMP_TICK = 0.1 -- Config.Acceleration is "sigmoid steps per 0.1 s", the same scale as the original tuning
 
-const NORMAL_SPEED: number = 16
-const SPRINT_SPEED: number = 24
-const CROUCH_SPEED: number = 8
+--// Types //
+type Dash = {
+	Velocity: LinearVelocity,
+	Humanoid: Humanoid,
+}
 
-local _state: string
+--// State //
+const _sprintThreads = {} :: { [Player]: thread }
+const _dashes = {} :: { [Player]: Dash }
 local _pool: any = nil
 
-const function createPool()
-	if _pool then
-		return _pool
-	end
+--// Helpers //
 
-	return ObjectPool.new(function()
-		return _template:Clone()
-	end, function(Instance: LinearVelocity)
-		Instance.Enabled = false
-		Instance.Parent = nil
-	end, function(Instance: LinearVelocity)
-		Instance:Destroy()
-	end, Utils.CLIENT_POOL_WARM_COUNT)
+const function getHumanoid(Player: Player): Humanoid?
+	const Character = Player.Character
+	return Character and Character:FindFirstChildOfClass("Humanoid")
 end
 
-const _sprintThreads: { [Player]: thread } = {}
+const function createVelocity(): LinearVelocity
+	const Velocity = Instance.new("LinearVelocity")
+	Velocity.Name = "DashVelocity"
+	Velocity.ForceLimitMode = Enum.ForceLimitMode.Magnitude
+	Velocity.ForceLimitsEnabled = true
+	Velocity.MaxForce = math.huge
+	Velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+	Velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	Velocity.Enabled = false
+	return Velocity
+end
 
-const function StopSprintLoop(Player: Player)
+--// Sprint: ramp WalkSpeed along a sigmoid //
+
+const function stopSprintRamp(Player: Player)
 	const Thread = _sprintThreads[Player]
 
 	if Thread then
@@ -56,128 +64,165 @@ const function StopSprintLoop(Player: Player)
 	end
 end
 
-MovementService.SprintStarted:Connect(function(Player)
-	StopSprintLoop(Player)
-
-	const Humanoid = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
-
-	if not Humanoid then
-		return
-	end
-
-	Humanoid.WalkSpeed = SPRINT_SPEED
-	Network.packets.TweenFOV.sendTo(Config.MaxFov, Player)
+const function startSprintRamp(Player: Player, Humanoid: Humanoid)
+	stopSprintRamp(Player)
 
 	const StartTime = os.clock()
 
-	_sprintThreads[Player] = task.spawn(function()
+	const Thread = task.spawn(function()
 		while Humanoid.Parent and Humanoid.Health > 0 do
-			const Elapsed = os.clock() - StartTime
+			const Ticks = (os.clock() - StartTime) / RAMP_TICK
+			-- LoopSigmoid starts a little below its Min, so clamp: sprinting must never be slower than SprintSpeed.
+			const Speed = math.max(
+				Config.SprintSpeed,
+				NumberUtil.LoopSigmoid(Ticks * Config.Acceleration, Config.SprintSpeed, Config.MaxSprintSpeed)
+			)
 
-			Humanoid.WalkSpeed =
-				NumberUtil.LoopSigmoid((Elapsed / 0.1) * Config.Acceleration, SPRINT_SPEED, Config.MaxSpeed)
+			-- A sigmoid only approaches its max, so stop once we're close instead of looping until sprint ends.
+			if Speed >= Config.MaxSprintSpeed - 0.05 then
+				Humanoid.WalkSpeed = Config.MaxSprintSpeed
+				break
+			end
 
-			task.wait(0.05)
+			Humanoid.WalkSpeed = Speed
+			task.wait(RAMP_STEP)
 		end
 	end)
-end)
 
-MovementService.SprintEnded:Connect(function(Player)
-	StopSprintLoop(Player)
+	-- If the loop already finished inside task.spawn this stores a dead thread, which task.cancel ignores.
+	_sprintThreads[Player] = Thread
+end
 
-	const Humanoid = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
+--// Dash: a pooled LinearVelocity //
+
+const function endDash(Player: Player)
+	const Dash = _dashes[Player]
+
+	if not Dash then
+		return
+	end
+
+	_dashes[Player] = nil
+	Dash.Humanoid.AutoRotate = true
+
+	-- If the character was destroyed mid-dash the velocity went with it and must not go back into the pool.
+	if Dash.Velocity:IsDescendantOf(game) then
+		_pool:Release(Dash.Velocity)
+	else
+		Dash.Velocity:Destroy()
+	end
+end
+
+const function startDash(Player: Player)
+	const Character = Player.Character
+	const Humanoid = getHumanoid(Player)
+	const Root = Character and Character:FindFirstChild("HumanoidRootPart")
+
+	if not Character or not Humanoid or not Root or not Root:IsA("BasePart") then
+		return
+	end
+
+	endDash(Player) -- safety: never stack two dashes
+
+	local Attachment = Root:FindFirstChild("DashAttachment") :: Attachment?
+
+	if not Attachment then
+		Attachment = Instance.new("Attachment");
+		(Attachment :: any).Name = "DashAttachment" -- Any to shush off the typechecker for erroring for no clear reason. --
+		(Attachment :: any).Parent = Root -- Same reason as the line above. --
+	end
+
+	-- Dash where the player is steering; if they're standing still, dash where they're facing. Flattened to the
+	-- horizontal plane so looking up or down doesn't change dash distance.
+	local Direction = Humanoid.MoveDirection
+
+	if Direction.Magnitude < 0.1 then
+		Direction = Root.CFrame.LookVector
+	end
+
+	Direction = Vector3.new(Direction.X, 0, Direction.Z)
+
+	if Direction.Magnitude < 0.001 then
+		Direction = -Vector3.zAxis
+	end
+
+	const Velocity: LinearVelocity = _pool:Acquire()
+	Velocity.Attachment0 = Attachment
+	Velocity.VectorVelocity = Direction.Unit * Config.DashSpeed
+	Velocity.Parent = Attachment
+	Velocity.Enabled = true
+
+	-- AutoRotate off stops the Humanoid turning the character toward its move direction while the dash pushes it.
+	Humanoid.AutoRotate = false
+
+	_dashes[Player] = { Velocity = Velocity, Humanoid = Humanoid }
+end
+
+--// Signal handlers //
+
+const function onSprintStarted(Player: Player)
+	const Humanoid = getHumanoid(Player)
 
 	if Humanoid then
-		Humanoid.WalkSpeed = NORMAL_SPEED
+		Humanoid.WalkSpeed = Config.SprintSpeed
+		startSprintRamp(Player, Humanoid)
 	end
+end
 
-	Network.packets.TweenFOV.sendTo(Config.MinFov, Player)
-end)
+const function onSprintEnded(Player: Player)
+	stopSprintRamp(Player)
 
-MovementService.CrouchStarted:Connect(function(Player)
-	const Humanoid = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
-	if not Humanoid then
-		return
+	const Humanoid = getHumanoid(Player)
+
+	if Humanoid then
+		Humanoid.WalkSpeed = Config.WalkSpeed
 	end
+end
 
-	Humanoid.WalkSpeed = CROUCH_SPEED
+const function onCrouchStarted(Player: Player)
+	const Humanoid = getHumanoid(Player)
 
-	Network.packets.TweenFOV.sendTo(Config.MinFov, Player)
-	_state = "Crouching"
-end)
-
-MovementService.CrouchEnded:Connect(function(Player)
-	const Humanoid = Player.Character and Player.Character:FindFirstChildOfClass("Humanoid")
-	if not Humanoid then
-		return
+	if Humanoid then
+		Humanoid.WalkSpeed = Config.CrouchSpeed
 	end
+end
 
-	Humanoid.WalkSpeed = NORMAL_SPEED
+const function onCrouchEnded(Player: Player)
+	const Humanoid = getHumanoid(Player)
 
-	Network.packets.TweenFOV.sendTo(70, Player)
-	_state = "Walking"
-end)
-
-MovementService.DashStarted:Connect(function(Player)
-	local Character = Player.Character
-	if not Character then
-		return
+	if Humanoid then
+		Humanoid.WalkSpeed = Config.WalkSpeed
 	end
+end
 
-	local Humanoid = Character:FindFirstChildOfClass("Humanoid")
-	if not Humanoid then
-		return
-	end
+const function onPlayerRemoving(Player: Player)
+	stopSprintRamp(Player)
+	endDash(Player)
+end
 
-	local RootPart = Character:FindFirstChild("HumanoidRootPart")
-	if not RootPart then
-		return
-	end
-
-	if not RootPart:FindFirstChild("DashAttachment") then
-		local DashAttachment = Instance.new("Attachment")
-		DashAttachment.Name = "DashAttachment"
-		DashAttachment.Parent = RootPart
-	end
-
-	local DashVelocity = _pool:Acquire()
-	DashVelocity.Attachment0 = RootPart:FindFirstChild("DashAttachment") :: Attachment
-	DashVelocity.Parent = RootPart:FindFirstChild("DashAttachment") :: Attachment
-	DashVelocity.VectorVelocity = (RootPart :: BasePart).CFrame.LookVector * 70
-	DashVelocity.Enabled = true
-
-	local AlignOrientation = Instance.new("AlignOrientation")
-	AlignOrientation.Name = "DashAlignOrientation"
-	AlignOrientation.Attachment0 = RootPart:FindFirstChild("DashAttachment") :: Attachment
-	AlignOrientation.Attachment1 = RootPart:FindFirstChild("RootRigAttachment") :: Attachment
-	AlignOrientation.RigidityEnabled = true
-	AlignOrientation.Parent = RootPart:FindFirstChild("DashAttachment") :: Attachment
-
-	_state = "Dashing"
-
-	task.delay(0.15, function()
-		DashVelocity.Enabled = false
-		DashVelocity.Parent = nil
-		AlignOrientation:Destroy()
-		_pool:Release(DashVelocity)
-		_state = "Walking"
-	end)
-end)
-
-local _initPromise: any = nil
+--// Lifecycle //
 
 const Controller = {}
 
 function Controller.init()
-	if _initPromise then
-		return _initPromise
-	end
+	_pool = ObjectPool.new(createVelocity, function(Velocity: LinearVelocity)
+		Velocity.Enabled = false
+		Velocity.Attachment0 = nil
+		Velocity.Parent = nil
+	end, function(Velocity: LinearVelocity)
+		Velocity:Destroy()
+	end, Utils.DASH_POOL_WARM_COUNT)
+end
 
-	_initPromise = Promise.try(function()
-		_pool = createPool()
-	end)
+function Controller.start()
+	MovementService.SprintStarted:Connect(onSprintStarted)
+	MovementService.SprintEnded:Connect(onSprintEnded)
+	MovementService.CrouchStarted:Connect(onCrouchStarted)
+	MovementService.CrouchEnded:Connect(onCrouchEnded)
+	MovementService.DashStarted:Connect(startDash)
+	MovementService.DashEnded:Connect(endDash)
 
-	return _initPromise
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
 end
 
 return table.freeze(Controller)

@@ -37,6 +37,9 @@ game:BindToClose(function()
 
 	if Bag then
 		Bag:Destroy()
+	end
+
+	if ControllersBag then
 		ControllersBag:Destroy()
 	end
 end)

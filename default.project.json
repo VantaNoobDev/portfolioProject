@@ -124,6 +124,9 @@
           "$className": "Folder",
           "MovementServiceServer": {
             "$path": "src/services/MovementService/Server.luau"
+          },
+          "MovementServiceValidator": {
+            "$path": "src/services/MovementService/Validator.luau"
           }
         },
         "PlayerDataService": {

@@ -22,7 +22,8 @@ const path = require("path");
 
 const DEFAULT_ROOT = path.join(__dirname, "..");
 
-const SPECIAL_FILE_NAMES = ["server", "client", "utils", "types"];
+const SPECIAL_FILE_NAMES = ["server", "client", "utils", "types", "validator"];
+const SERVER_FILE_NAMES = ["server", "validator"];
 
 // Folders under src/ that are mapped as-is by the skeleton instead of being walked.
 const SKIPPED_DIRS = ["ui", "startup"];
@@ -108,7 +109,7 @@ function getVirtualPath(baseDir, filepath) {
 		isInit: filename === "init",
 		isNetwork: parts[0]?.toLowerCase() === "network",
 
-		target: filenameLower === "server" ? "ServerScriptService" : "ReplicatedStorage",
+		target: SERVER_FILE_NAMES.includes(filenameLower) ? "ServerScriptService" : "ReplicatedStorage",
 
 		folder: parts.slice(0, -1).map(toPascalCase),
 
