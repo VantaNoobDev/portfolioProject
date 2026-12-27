@@ -27,7 +27,6 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const { render } = require("./genRojoTree");
-const typecheck = require("./typecheck");
 
 const ROOT = path.join(__dirname, "..");
 
@@ -101,26 +100,14 @@ const STEPS = [
 	{
 		name: "typecheck",
 		run() {
-			const analyzer = process.env.LUAU_ANALYZE || "luau-analyze";
-
-			if (!typecheck.isAvailable(analyzer)) {
-				return skip(`\`${analyzer}\` not found on PATH (ships in the same Luau release as \`luau\`)`);
+			for (const tool of ["rojo", "luau-lsp"]) {
+				if (toolMissing(tool, ["--version"])) {
+					return skip(`\`${tool}\` not found on PATH (run \`rokit install\`)`);
+				}
 			}
 
-			let result;
-
-			try {
-				result = typecheck.run({ root: ROOT, analyzer });
-			} catch (error) {
-				return fail("the analyzer could not run", error.message);
-			}
-
-			if (result.problems.length === 0) {
-				return pass(`${result.files} files`);
-			}
-
-			const lines = result.problems.map((p) => `${p.file}:${p.line}:${p.column} ${p.kind}: ${p.message}`);
-			return fail(`${result.problems.length} problem(s)`, lines.join("\n"));
+			const result = execute(process.execPath, ["tools/typecheck.js"]);
+			return result.ok ? pass("strict, with Roblox types") : fail("type errors", result.output);
 		},
 	},
 

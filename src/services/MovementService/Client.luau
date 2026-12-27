@@ -36,9 +36,9 @@ function Client.init()
 	end
 
 	_initPromise = Promise.try(function()
-		ContextActionService:BindAction("Sprint", onSprintAction, true, Config.Hotkeys.Sprint)
-		ContextActionService:BindAction("Crouch", onCrouchAction, true, Config.Hotkeys.Crouch)
-		ContextActionService:BindAction("Dash", onDashAction, true, Config.Hotkeys.Dash)
+		ContextActionService:BindAction("Sprint", onSprintAction :: any, true, Config.Hotkeys.Sprint)
+		ContextActionService:BindAction("Crouch", onCrouchAction :: any, true, Config.Hotkeys.Crouch)
+		ContextActionService:BindAction("Dash", onDashAction :: any, true, Config.Hotkeys.Dash)
 
 		ContextActionService:SetPosition("Sprint", UDim2.fromScale(0.715, 0.445))
 		ContextActionService:SetPosition("Crouch", UDim2.fromScale(0.715, 0.545))

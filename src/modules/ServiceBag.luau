@@ -113,7 +113,7 @@ const function runHook(self: ServiceBagInternal, Entry: Entry, HookName: string)
 	end
 
 	const Ok, Err = pcall(function()
-		awaitResult(Hook(Entry.Instance, self))
+		awaitResult((Hook :: any)(Entry.Instance, self))
 	end)
 
 	if Ok then
@@ -215,7 +215,7 @@ end
 
 --// Constructor
 function ServiceBag.new(Definitions: { Definition }?, Options: Options?): ServiceBag
-	const Warn: any = (Options and Options.Warn) or (warn :: any) or print
+	const Warn: any = (Options and Options.Warn) or (warn :: any)
 
 	const self: ServiceBagInternal = setmetatable({
 		_entries = {},

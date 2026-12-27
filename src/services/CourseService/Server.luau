@@ -19,6 +19,7 @@
 const CollectionService = game:GetService("CollectionService")
 const Players = game:GetService("Players")
 
+const CourseRules = require("@game/ReplicatedStorage/Shared/Modules/CourseRules")
 const CourseConfig = require("@game/ReplicatedStorage/Shared/Config/CourseConfig")
 const Network = require("@game/ReplicatedStorage/Network/UnlockPackets")
 const UnlockService = require("@game/ServerScriptService/Services/UnlockService/UnlockServiceServer")
@@ -31,6 +32,9 @@ type Run = {
 	Started: number,
 	Next: number,
 	Character: Model,
+	-- The last pad accepted, and when.
+	Pad: BasePart,
+	PadTime: number,
 }
 
 type TouchCallback = (Player: Player, Part: BasePart, Character: Model) -> ()
@@ -38,6 +42,7 @@ type TouchCallback = (Player: Player, Part: BasePart, Character: Model) -> ()
 type Fields = {
 	Unlocks: any,
 	Runs: { [Player]: Run },
+	LastReward: { [Player]: number },
 	Connections: { RBXScriptConnection },
 }
 
@@ -75,6 +80,13 @@ local function countCheckpoints(): number?
 	return #Parts
 end
 
+-- Could the player honestly have got from the last pad to this one already?
+local function reachedHonestly(Current: Run, Pad: BasePart): boolean
+	const Reach = (Current.Pad.Size.Magnitude + Pad.Size.Magnitude) / 2 + 4
+	const Distance = (Pad.Position - Current.Pad.Position).Magnitude
+	return CourseRules.IsPlausible(os.clock() - Current.PadTime, Distance, Reach, CourseConfig.MaxLegitSpeed)
+end
+
 --// Service
 
 const CourseService = {}
@@ -86,29 +98,38 @@ type CourseService = typeof(setmetatable({} :: Fields, { __index = CourseService
 function CourseService.init(self: CourseService, Bag: any)
 	self.Unlocks = Bag:GetService(UnlockService)
 	self.Runs = {}
+	self.LastReward = {}
 	self.Connections = {}
 end
 
 function CourseService.start(self: CourseService)
-	self:_onTouch("CourseStart", function(Player, _, Character)
-		self.Runs[Player] = { Started = os.clock(), Next = 1, Character = Character }
+	self:_onTouch("CourseStart", function(Player, Part, Character)
+		const Now = os.clock()
+		self.Runs[Player] = { Started = Now, Next = 1, Character = Character, Pad = Part, PadTime = Now }
 	end)
 
 	self:_onTouch("CourseCheckpoint", function(Player, Part, Character)
 		const Current = self.Runs[Player]
 		if Current and Current.Character == Character and Part:GetAttribute("Order") == Current.Next then
+			-- A pad reached too fast ends the run.
+			if not reachedHonestly(Current, Part) then
+				self.Runs[Player] = nil
+				return
+			end
 			Current.Next += 1
+			Current.Pad, Current.PadTime = Part, os.clock()
 		end
 	end)
 
-	self:_onTouch("CourseFinish", function(Player, _, Character)
-		self:_finish(Player, Character)
+	self:_onTouch("CourseFinish", function(Player, Part, Character)
+		self:_finish(Player, Part, Character)
 	end)
 
 	table.insert(
 		self.Connections,
 		Players.PlayerRemoving:Connect(function(Player)
 			self.Runs[Player] = nil
+			self.LastReward[Player] = nil
 		end)
 	)
 end
@@ -159,7 +180,7 @@ function CourseService._onTouch(self: CourseService, Tag: string, Callback: Touc
 	end
 end
 
-function CourseService._finish(self: CourseService, Player: Player, Character: Model)
+function CourseService._finish(self: CourseService, Player: Player, Finish: BasePart, Character: Model)
 	const Current = self.Runs[Player]
 	if not Current or Current.Character ~= Character then
 		return
@@ -183,10 +204,21 @@ function CourseService._finish(self: CourseService, Player: Player, Character: M
 		return
 	end
 
+	if not reachedHonestly(Current, Finish) then
+		return
+	end
+
+	const Now = os.clock()
+	if not CourseRules.CanReward(Now, self.LastReward[Player], CourseConfig.RewardCooldown) then
+		Network.packets.Notice.sendTo(string.format("%.2fs (reward on cooldown)", Time), Player)
+		return
+	end
+
 	const Earned = getMedal(Time)
-	const Amount = CourseConfig.Rewards[Earned]
+	const Amount = (CourseConfig.Rewards :: any)[Earned]
 
 	if self.Unlocks:Reward(Player, Amount) then
+		self.LastReward[Player] = Now
 		Network.packets.Notice.sendTo(string.format("%s: %.2fs (+%d coins)", Earned :: string, Time, Amount), Player)
 	end
 end

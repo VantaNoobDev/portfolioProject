@@ -1,5 +1,5 @@
 {
-  "name": "newproject",
+  "name": "parkour-course",
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -24,10 +24,7 @@
           }
         },
         "Controllers": {
-          "$className": "Folder",
-          "MovementController": {
-            "$path": "src/controllers/MovementController.luau"
-          }
+          "$className": "Folder"
         },
         "Classes": {
           "$className": "Folder"
@@ -39,6 +36,9 @@
           },
           "BootstrapperCore": {
             "$path": "src/modules/BootstrapperCore.luau"
+          },
+          "CourseRules": {
+            "$path": "src/modules/CourseRules.luau"
           },
           "EconomyRules": {
             "$path": "src/modules/EconomyRules.luau"
@@ -55,17 +55,11 @@
           "RateLimiter": {
             "$path": "src/modules/RateLimiter.luau"
           },
-          "RequireUtil": {
-            "$path": "src/modules/RequireUtil.luau"
-          },
           "ServiceBag": {
             "$path": "src/modules/ServiceBag.luau"
           },
           "StateMachine": {
             "$path": "src/modules/StateMachine.luau"
-          },
-          "TableUtil": {
-            "$path": "src/modules/TableUtil.luau"
           }
         },
         "Config": {
@@ -129,6 +123,12 @@
       },
       "Services": {
         "$className": "Folder",
+        "CourseBuilderService": {
+          "$className": "Folder",
+          "CourseBuilderServiceServer": {
+            "$path": "src/services/CourseBuilderService/Server.luau"
+          }
+        },
         "CourseService": {
           "$className": "Folder",
           "CourseServiceServer": {
@@ -139,6 +139,12 @@
           "$className": "Folder",
           "EconomyServiceServer": {
             "$path": "src/services/EconomyService/Server.luau"
+          }
+        },
+        "MovementEffectsService": {
+          "$className": "Folder",
+          "MovementEffectsServiceServer": {
+            "$path": "src/services/MovementEffectsService/Server.luau"
           }
         },
         "MovementService": {

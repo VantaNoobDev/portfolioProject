@@ -5,8 +5,8 @@
 const Players = game:GetService("Players")
 
 --// Packages //
-const Promise = require("@game/ReplicatedStorage/Packages/Promise")
 const Signal = require("@game/ReplicatedStorage/Packages/Signal")
+const Trove = require("@game/ReplicatedStorage/Packages/Trove")
 
 --// Modules //
 const StateMachine = require("@game/ReplicatedStorage/Shared/Modules/StateMachine")
@@ -54,12 +54,8 @@ const _sprintLimiter = RateLimiter.new(Utils.SPRINT_RATE_LIMIT, Utils.SPRINT_RAT
 const _crouchLimiter = RateLimiter.new(Utils.CROUCH_RATE_LIMIT, Utils.CROUCH_RATE_REFILL)
 const _dashLimiter = RateLimiter.new(Utils.DASH_RATE_LIMIT, Utils.DASH_RATE_REFILL)
 
---// Private states //
-local _initPromise: any = nil
-local _characterConnections: { [unknown | number]: RBXScriptConnection } = {}
-
 const function createRuntime(Player: Player): PlayerRuntime
-	const SprintStates = StateMachine.new({
+	const SprintConfig: StateMachine.StateMachineConfig<string> = {
 		Initial = "NoSprint",
 
 		States = {
@@ -79,9 +75,10 @@ const function createRuntime(Player: Player): PlayerRuntime
 				end,
 			},
 		},
-	})
+	}
+	const SprintStates = StateMachine.new(SprintConfig :: any)
 
-	const CrouchStates = StateMachine.new({
+	const CrouchConfig: StateMachine.StateMachineConfig<string> = {
 		Initial = "NoCrouch",
 
 		States = {
@@ -101,7 +98,8 @@ const function createRuntime(Player: Player): PlayerRuntime
 				end,
 			},
 		},
-	})
+	}
+	const CrouchStates = StateMachine.new(CrouchConfig :: any)
 
 	const DashConfig: StateMachine.StateMachineConfig<string> = {
 		Initial = "NoDash",
@@ -125,7 +123,7 @@ const function createRuntime(Player: Player): PlayerRuntime
 			},
 		},
 	}
-	const DashStates = StateMachine.new(DashConfig)
+	const DashStates = StateMachine.new(DashConfig :: any)
 
 	SprintStates:Start()
 	CrouchStates:Start()
@@ -149,7 +147,7 @@ const function destroyRuntime(Player: Player)
 	end
 end
 
-const function addPlayer(Player: Player)
+const function addPlayer(self: any, Player: Player)
 	if _runtimes[Player] then
 		return
 	end
@@ -157,18 +155,19 @@ const function addPlayer(Player: Player)
 	_runtimes[Player] = createRuntime(Player)
 
 	-- Fresh states on every respawn, so sprint or crouch doesn't carry over.
-	_characterConnections[Player.UserId] = Player.CharacterAdded:Connect(function()
+	self.CharacterConnections[Player] = Player.CharacterAdded:Connect(function()
 		destroyRuntime(Player)
 		_runtimes[Player] = createRuntime(Player)
 	end)
 end
 
-const function removePlayer(Player: Player)
+const function removePlayer(self: any, Player: Player)
 	destroyRuntime(Player)
 
-	if _characterConnections[Player.UserId] then
-		_characterConnections[Player.UserId]:Disconnect()
-		_characterConnections[Player.UserId] = nil
+	const Connection = self.CharacterConnections[Player]
+	if Connection then
+		Connection:Disconnect()
+		self.CharacterConnections[Player] = nil
 	end
 
 	_sprintLimiter:Remove(Player)
@@ -226,25 +225,39 @@ const function onDash(_Data: any, Player: Player?)
 	Runtime.DashStates:Transition("Dashing")
 end
 
-function Server.init()
-	if _initPromise then
-		return _initPromise
-	end
+function Server.init(self: any)
+	self.Trove = Trove.new()
+	self.CharacterConnections = {}
+end
 
-	_initPromise = Promise.try(function()
-		Network.packets.AttemptSprint.listen(onSprint)
-		Network.packets.AttemptCrouch.listen(onCrouch)
-		Network.packets.AttemptDash.listen(onDash)
+function Server.start(self: any)
+	-- ByteNetMax has no unlisten; the handlers ignore players without a runtime, so they are inert after destroy().
+	Network.packets.AttemptSprint.listen(onSprint)
+	Network.packets.AttemptCrouch.listen(onCrouch)
+	Network.packets.AttemptDash.listen(onDash)
 
-		Players.PlayerAdded:Connect(addPlayer)
-		Players.PlayerRemoving:Connect(removePlayer)
-
-		for _, Player in Players:GetPlayers() do
-			addPlayer(Player)
-		end
+	self.Trove:Connect(Players.PlayerAdded, function(Player: Player)
+		addPlayer(self, Player)
+	end)
+	self.Trove:Connect(Players.PlayerRemoving, function(Player: Player)
+		removePlayer(self, Player)
 	end)
 
-	return _initPromise
+	for _, Player in Players:GetPlayers() do
+		addPlayer(self, Player)
+	end
+end
+
+function Server.destroy(self: any)
+	if self.CharacterConnections then
+		for Player in table.clone(self.CharacterConnections) do
+			removePlayer(self, Player)
+		end
+	end
+
+	if self.Trove then
+		self.Trove:Clean()
+	end
 end
 
 return table.freeze(Server)

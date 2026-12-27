@@ -161,7 +161,7 @@ MovementService.DashStarted:Connect(function(Player)
 		if DashVelocity.Parent then
 			_pool:Release(DashVelocity)
 		end
-		end)
+	end)
 end)
 
 game:GetService("Players").PlayerRemoving:Connect(StopSprintLoop)

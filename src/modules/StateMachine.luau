@@ -208,7 +208,7 @@ function StateMachine.new<State>(Config: StateMachineConfig<State>): StateMachin
 		if not Allowed then
 			Allowed = {}
 		end
-		for _, Target in Allowed :: {} do
+		for _, Target in Allowed :: any do
 			assert(
 				Config.States[Target] ~= nil,
 				`State "{tostring(Name)}" allows unknown transition "{tostring(Target)}"`
@@ -218,7 +218,7 @@ function StateMachine.new<State>(Config: StateMachineConfig<State>): StateMachin
 		if not StateData.Events then
 			StateData.Events = {}
 		end
-		for Event, Handler in StateData.Events :: {} do
+		for Event, Handler in StateData.Events :: any do
 			-- Function handlers pick their target at runtime, so only static targets can be checked.
 			if type(Handler) ~= "function" then
 				assert(

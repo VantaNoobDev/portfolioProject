@@ -2,3 +2,5 @@ node_modules/
 Packages/
 *.rbxlx
 sourcemap.json
+sourcemap.json
+.cache/

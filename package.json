@@ -1,7 +1,7 @@
 {
-  "name": "newproject",
+  "name": "parkour-course",
   "version": "1.0.0",
-  "description": "Roblox game template (Rojo + Wally + Rokit).",
+  "description": "Server-authoritative Roblox parkour course.",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -12,7 +12,7 @@
     "test": "npm run test:gen && npm run test:luau",
     "typecheck": "node tools/typecheck.js",
     "validate": "node tools/validate.js",
-    "build": "npm run gen:rojo && rojo build -o newProject.rbxlx",
+    "build": "npm run gen:rojo && rojo build -o parkour-course.rbxlx",
     "serve": "npm run gen:rojo && rojo serve"
   },
   "engines": {

@@ -67,6 +67,9 @@ if RunService:IsServer() then
 			Player:Kick(
 				"Your saved data could not be loaded safely. Please rejoin, and contact support if this keeps happening."
 			)
+			-- Release the profile now: the library then skips publishing it to the server and client.
+			const Service: any = Data.server.Service
+			Service:_playerRemoving(Player)
 			return
 		end
 

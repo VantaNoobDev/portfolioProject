@@ -14,10 +14,10 @@ Server.server.luau / Client.client.luau      entry scripts (src/startup)
    your services / controllers               small modules that own their own state
 ```
 
-- A **service** is any module (under `Services`, `Controllers` or `UI/Controllers`) that returns a table with an
+- A **service** is any module (under `Services`, `UI/Controllers`) that returns a table with an
   `init` or `start` function. Modules without one are just loaded: types, config, helpers.
 - Each side has **one bag**. The server's holds everything under `ServerScriptService.Services`. The client's holds
-  shared services, shared controllers and UI controllers together, so any of them can depend on any other.
+  shared services and UI controllers together, so any of them can depend on any other.
 
 ## Lifecycle
 
@@ -33,7 +33,7 @@ Discover -> Init (all services) -> Start (all services) -> Destroy (reverse orde
 
 All hooks are optional. They may yield. A hook may return a Promise, and the bag waits for it.
 
-Guarantees (these are tested in `tests/specs/ServiceBag.spec.luau`):
+Guarantees:
 
 - Every `init` finishes before any `start` begins.
 - A dependency is always initialised before the service that asked for it, whatever folder each lives in, and a
@@ -76,8 +76,7 @@ function MyService.DoThing(self: MyService, ...) end   -- public API
 return table.freeze(MyService)
 ```
 
-`EconomyService` and `PlayerDataService` are real examples. `examples/PingExample` shows a server service, a client
-service and a controller working together.
+`EconomyService` and `PlayerDataService` are real examples.
 
 Why the `Fields` type: the type checker cannot infer what you put on `self`, and declaring it catches typos like
 `self.Casche` and fixes spurious arithmetic errors.
@@ -101,7 +100,7 @@ Why the `Fields` type: the type checker cannot infer what you put on `self`, and
 
 ## Legacy single-instance modules
 
-A module that keeps state in module-level variables and exposes plain functions (like `ModalController`) still works:
+A module that keeps state in module-level variables and exposes plain functions still works:
 the bag calls its `init`/`start` as usual (ignoring the arguments it doesn't use). It just can't be instantiated twice
 or cleaned up per instance, so prefer the pattern above for anything new.
 
@@ -116,10 +115,11 @@ or cleaned up per instance, so prefer the pattern above for anything new.
 
 | Layer | Tests |
 | --- | --- |
-| `ServiceBag` | registration, ordering, dependencies, cycles, failure, destroy order |
-| `Bootstrapper` (via `BootstrapperCore`) | discovery order, multiple roots, load/init/start failure, cancellation |
+| `ServiceBag` | dependency order, destroy order, cycles |
+| `Bootstrapper` (via `BootstrapperCore`) | discovery order, a failing service |
 | `EconomyRules` | amount validation, balance limits |
 | `Migrations` | upgrade order, rollback on failure, refusing newer data |
+| `CourseRules`, `RateLimiter`, `ObjectPool`, `NumberUtil` | the pure rules |
 | Not tested | `EconomyService`, `PlayerDataService` and the startup scripts (they need Roblox); `StateMachine` |
 
 `BootstrapperCore` takes `Promise`, `ModuleLoader` and `ServiceBag` as parameters purely so it can be tested with fakes;

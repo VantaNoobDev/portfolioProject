@@ -34,11 +34,11 @@ jobs:
           curl -fsSL -o luau.zip "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
           mkdir -p "$HOME/luau"
           unzip -q luau.zip -d "$HOME/luau"
-          chmod +x "$HOME/luau/luau" "$HOME/luau/luau-analyze"
+          chmod +x "$HOME/luau/luau"
           echo "$HOME/luau" >> "$GITHUB_PATH"
 
       - name: Validate
-        run: node tools/validate.js --require-all --skip=build
+        run: node tools/validate.js --require-all --skip=typecheck,build
 
   # Proves the generated project really builds with Rojo, using the tools pinned in rokit.toml.
   build:
@@ -56,4 +56,4 @@ jobs:
         run: wally install
 
       - name: Build
-        run: node tools/validate.js --only=build --require-all
+        run: node tools/validate.js --only=typecheck,build --require-all

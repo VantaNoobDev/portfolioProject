@@ -117,7 +117,7 @@ function Notification.Show(self: Notification, Options: NotificationOptions)
 	const Accent = Instance.new("Frame")
 	Accent.Name = "Accent"
 	Accent.Size = UDim2.new(0, 4, 1, 0)
-	Accent.BackgroundColor3 = UITheme.Colors[Options.Type or "Info"]
+	Accent.BackgroundColor3 = (UITheme.Colors :: any)[Options.Type or "Info"]
 	Accent.BorderSizePixel = 0
 	Accent.Parent = Card
 

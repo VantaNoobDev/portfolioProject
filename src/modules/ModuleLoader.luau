@@ -47,7 +47,13 @@ function ModuleLoader.load(Module: ModuleScript): any
 
 	-- require() on a variable path can't be resolved statically, so strict mode rejects it.
 	-- Casting require to any is the one intentional escape hatch in this module.
-	return (require :: any)(Module)
+	const StartedAt = os.clock()
+	const Result = (require :: any)(Module)
+	print(
+		`[{Module:GetFullName()}]: took {string.format("%.4f", os.clock() - StartedAt)}s to load, had zero errors while loading.`
+	)
+
+	return Result
 end
 
 function ModuleLoader.loadAsync(Module: ModuleScript): any

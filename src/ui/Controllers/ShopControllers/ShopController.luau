@@ -21,8 +21,8 @@ end
 
 function ShopController.init()
 	const Notifications = Notification.new()
-	Network.packets.Notice.listen(function(Message: string)
-		Notifications:Show({ Title = "Course", Message = Message })
+	Network.packets.Notice.listen(function(Message: any)
+		Notifications:Show({ Title = "Parkour", Message = Message })
 	end)
 
 	const Gui = make("ScreenGui", { Name = "Shop", ResetOnSpawn = false })
@@ -72,6 +72,7 @@ function ShopController.init()
 		if State == Enum.UserInputState.Begin then
 			flip()
 		end
+		return Enum.ContextActionResult.Pass
 	end, false, Enum.KeyCode.B)
 
 	Player.AttributeChanged:Connect(refresh)

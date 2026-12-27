@@ -19,27 +19,19 @@ export type Dependencies = {
 
 const BootstrapperCore = {}
 
--- Every ModuleScript under each root, sorted by full name within its root, roots in the order given.
-const function collectModules(Roots: { Instance }): { ModuleScript }
+-- Every ModuleScript under one root, sorted by full name.
+const function collectModules(Root: Instance): { ModuleScript }
 	const Found: { ModuleScript } = {}
 
-	for _, Root in Roots do
-		const InRoot: { ModuleScript } = {}
-
-		for _, Item in Root:GetDescendants() do
-			if Item:IsA("ModuleScript") then
-				table.insert(InRoot, Item)
-			end
-		end
-
-		table.sort(InRoot, function(A: ModuleScript, B: ModuleScript)
-			return A:GetFullName() < B:GetFullName()
-		end)
-
-		for _, Module in InRoot do
-			table.insert(Found, Module)
+	for _, Item in Root:GetDescendants() do
+		if Item:IsA("ModuleScript") then
+			table.insert(Found, Item)
 		end
 	end
+
+	table.sort(Found, function(A: ModuleScript, B: ModuleScript)
+		return A:GetFullName() < B:GetFullName()
+	end)
 
 	return Found
 end
@@ -57,17 +49,25 @@ function BootstrapperCore.Start(Deps: Dependencies, Roots: { Instance }, Options
 		end)
 
 		const Ok, Err = pcall(function()
-			for _, Module in collectModules(Roots) do
-				-- pcall returns (true, module) on success and (false, error message) on failure.
-				const LoadedOk, Result = pcall(ModuleLoader.load, Module)
+			for _, Root in Roots do
+				const StartedAt = os.clock()
 
-				if not LoadedOk then
-					error(`{Module:GetFullName()}: {tostring(Result)}`, 0)
+				for _, Module in collectModules(Root) do
+					-- pcall returns (true, module) on success and (false, error message) on failure.
+					const LoadedOk, Result = pcall(ModuleLoader.load, Module)
+
+					if not LoadedOk then
+						error(`{Module:GetFullName()}: {tostring(Result)}`, 0)
+					end
+
+					if ServiceBag.IsService(Result) then
+						Bag:Register(Result, Module:GetFullName())
+					end
 				end
 
-				if ServiceBag.IsService(Result) then
-					Bag:Register(Result, Module:GetFullName())
-				end
+				print(
+					`[{Root:GetFullName()}]: took {string.format("%.4f", os.clock() - StartedAt)}s to load, had zero errors while loading.`
+				)
 			end
 
 			Bag:Init()

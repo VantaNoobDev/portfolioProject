@@ -14,6 +14,7 @@
 Dash and slide don't change sprint state. Crouch cancels sprint.
 
 ## Course setup
+If nothing is tagged `CourseStart`, `CourseBuilderService` generates a short default course.
 Tag parts `CourseStart`, `CourseFinish` and `CourseCheckpoint`. Each checkpoint needs a number
 attribute `Order` (1..n, no gaps). The timer restarts while you touch the start pad.
 Medal times and rewards are in `config/CourseConfig.luau`. Runs under 3s or over 10min pay nothing.
@@ -28,7 +29,8 @@ Medal times and rewards are in `config/CourseConfig.luau`. Runs under 3s or over
 
 ## Security
 The server owns coins, purchases and course timing. Movement runs on the client, so exploiters can use
-locked moves or teleport through checkpoints. Server-side position checks are not implemented.
+locked moves. Pads reached faster than `MaxLegitSpeed` allows void the run, and payouts have a cooldown. This limits
+teleport farming but does not stop a script that waits an honest amount of time between teleports.
 
 ## Code style
 Follow `modules/StateMachine.luau`: `--!strict`, a header comment, `--//` sections, `const` where the value
