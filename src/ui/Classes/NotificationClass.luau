@@ -37,143 +37,143 @@ type Fields = {
 export type Notification = typeof(setmetatable({} :: Fields, Notification))
 
 const function makeLabel(
-	parent: Instance,
-	name: string,
-	text: string,
-	size: number,
-	font: Enum.Font,
-	color: Color3,
-	order: number
+	Parent: Instance,
+	Name: string,
+	Text: string,
+	Size: number,
+	Font: Enum.Font,
+	Color: Color3,
+	Order: number
 ): TextLabel
-	const label = Instance.new("TextLabel")
-	label.Name = name
-	label.LayoutOrder = order
-	label.Size = UDim2.fromScale(1, 0)
-	label.AutomaticSize = Enum.AutomaticSize.Y
-	label.BackgroundTransparency = 1
-	label.Text = text
-	label.TextSize = size
-	label.Font = font
-	label.TextColor3 = color
-	label.TextWrapped = true
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextYAlignment = Enum.TextYAlignment.Top
-	label.Parent = parent
-	return label
+	const Label = Instance.new("TextLabel")
+	Label.Name = Name
+	Label.LayoutOrder = Order
+	Label.Size = UDim2.fromScale(1, 0)
+	Label.AutomaticSize = Enum.AutomaticSize.Y
+	Label.BackgroundTransparency = 1
+	Label.Text = Text
+	Label.TextSize = Size
+	Label.Font = Font
+	Label.TextColor3 = Color
+	Label.TextWrapped = true
+	Label.TextXAlignment = Enum.TextXAlignment.Left
+	Label.TextYAlignment = Enum.TextYAlignment.Top
+	Label.Parent = Parent
+	return Label
 end
 
 function Notification.new(): Notification
-	const playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-	assert(not playerGui:FindFirstChild("Notifications"), "Notifications already exists")
+	const PlayerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	assert(not PlayerGui:FindFirstChild("Notifications"), "Notifications already exists")
 
-	const screenGui = Instance.new("ScreenGui")
-	screenGui.Name = "Notifications"
-	screenGui.ResetOnSpawn = false
-	screenGui.Parent = playerGui
+	const ScreenGui = Instance.new("ScreenGui")
+	ScreenGui.Name = "Notifications"
+	ScreenGui.ResetOnSpawn = false
+	ScreenGui.Parent = PlayerGui
 
-	const container = Instance.new("Frame")
-	container.Name = "Container"
-	container.AnchorPoint = Vector2.new(1, 0)
-	container.Position = UDim2.new(1, -20, 0, 20)
-	container.Size = UDim2.new(0, STYLE.Width, 1, -40)
-	container.BackgroundTransparency = 1
-	container.Parent = screenGui
+	const Container = Instance.new("Frame")
+	Container.Name = "Container"
+	Container.AnchorPoint = Vector2.new(1, 0)
+	Container.Position = UDim2.new(1, -20, 0, 20)
+	Container.Size = UDim2.new(0, STYLE.Width, 1, -40)
+	Container.BackgroundTransparency = 1
+	Container.Parent = ScreenGui
 
-	const layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 10)
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = container
+	const Layout = Instance.new("UIListLayout")
+	Layout.Padding = UDim.new(0, 10)
+	Layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	Layout.SortOrder = Enum.SortOrder.LayoutOrder
+	Layout.Parent = Container
 
-	const fields: Fields = {
-		_screenGui = screenGui,
-		_container = container,
+	const FieldsValue: Fields = {
+		_screenGui = ScreenGui,
+		_container = Container,
 		_active = {},
 		_destroyed = false,
 	}
-	return setmetatable(fields, Notification)
+	return setmetatable(FieldsValue, Notification)
 end
 
-function Notification.Show(self: Notification, options: NotificationOptions)
+function Notification.Show(self: Notification, Options: NotificationOptions)
 	assert(not self._destroyed, "Notification has been destroyed")
 
 	if #self._active >= MAX_VISIBLE then
 		self:_dismiss(self._active[1])
 	end
 
-	const card = Instance.new("CanvasGroup")
-	card.Name = "Notification"
-	card.Size = UDim2.fromScale(1, 0)
-	card.AutomaticSize = Enum.AutomaticSize.Y
-	card.BackgroundColor3 = STYLE.CardColor
-	card.BorderSizePixel = 0
-	card.GroupTransparency = 1
-	card.Parent = self._container
+	const Card = Instance.new("CanvasGroup")
+	Card.Name = "Notification"
+	Card.Size = UDim2.fromScale(1, 0)
+	Card.AutomaticSize = Enum.AutomaticSize.Y
+	Card.BackgroundColor3 = STYLE.CardColor
+	Card.BorderSizePixel = 0
+	Card.GroupTransparency = 1
+	Card.Parent = self._container
 
-	const corner = Instance.new("UICorner")
-	corner.CornerRadius = STYLE.CornerRadius
-	corner.Parent = card
+	const Corner = Instance.new("UICorner")
+	Corner.CornerRadius = STYLE.CornerRadius
+	Corner.Parent = Card
 
-	const accent = Instance.new("Frame")
-	accent.Name = "Accent"
-	accent.Size = UDim2.new(0, 4, 1, 0)
-	accent.BackgroundColor3 = UITheme.Colors[options.Type or "Info"]
-	accent.BorderSizePixel = 0
-	accent.Parent = card
+	const Accent = Instance.new("Frame")
+	Accent.Name = "Accent"
+	Accent.Size = UDim2.new(0, 4, 1, 0)
+	Accent.BackgroundColor3 = UITheme.Colors[Options.Type or "Info"]
+	Accent.BorderSizePixel = 0
+	Accent.Parent = Card
 
-	const content = Instance.new("Frame")
-	content.Name = "Content"
-	content.Size = UDim2.fromScale(1, 0)
-	content.AutomaticSize = Enum.AutomaticSize.Y
-	content.BackgroundTransparency = 1
-	content.Parent = card
+	const Content = Instance.new("Frame")
+	Content.Name = "Content"
+	Content.Size = UDim2.fromScale(1, 0)
+	Content.AutomaticSize = Enum.AutomaticSize.Y
+	Content.BackgroundTransparency = 1
+	Content.Parent = Card
 
-	const padding = Instance.new("UIPadding")
-	padding.PaddingLeft = UDim.new(0, 16)
-	padding.PaddingRight = UDim.new(0, 10)
-	padding.PaddingTop = UDim.new(0, 10)
-	padding.PaddingBottom = UDim.new(0, 10)
-	padding.Parent = content
+	const Padding = Instance.new("UIPadding")
+	Padding.PaddingLeft = UDim.new(0, 16)
+	Padding.PaddingRight = UDim.new(0, 10)
+	Padding.PaddingTop = UDim.new(0, 10)
+	Padding.PaddingBottom = UDim.new(0, 10)
+	Padding.Parent = Content
 
-	const list = Instance.new("UIListLayout")
-	list.Padding = UDim.new(0, 4)
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Parent = content
+	const List = Instance.new("UIListLayout")
+	List.Padding = UDim.new(0, 4)
+	List.SortOrder = Enum.SortOrder.LayoutOrder
+	List.Parent = Content
 
-	makeLabel(content, "Title", options.Title, 16, Enum.Font.GothamBold, STYLE.TitleColor, 1)
-	makeLabel(content, "Message", options.Message, 13, Enum.Font.Gotham, STYLE.MessageColor, 2)
+	makeLabel(Content, "Title", Options.Title, 16, Enum.Font.GothamBold, STYLE.TitleColor, 1)
+	makeLabel(Content, "Message", Options.Message, 13, Enum.Font.Gotham, STYLE.MessageColor, 2)
 
-	table.insert(self._active, card)
+	table.insert(self._active, Card)
 
 	TweenUtil.Play(
-		card,
+		Card,
 		TweenInfo.new(UITheme.Animation.Normal + 0.05, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 		{ GroupTransparency = 0 }
 	)
 
-	task.delay(options.Duration or DEFAULT_DURATION, function()
-		self:_dismiss(card)
+	task.delay(Options.Duration or DEFAULT_DURATION, function()
+		self:_dismiss(Card)
 	end)
 end
 
-function Notification._dismiss(self: Notification, card: CanvasGroup)
-	const index = table.find(self._active, card)
-	if not index then
+function Notification._dismiss(self: Notification, Card: CanvasGroup)
+	const Index = table.find(self._active, Card)
+	if not Index then
 		return
 	end
-	table.remove(self._active, index)
+	table.remove(self._active, Index)
 
-	const tween = TweenUtil.Play(
-		card,
+	const Tween = TweenUtil.Play(
+		Card,
 		TweenInfo.new(UITheme.Animation.Normal, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
 		{ GroupTransparency = 1 }
 	)
-	if tween then
-		tween.Completed:Once(function()
-			card:Destroy()
+	if Tween then
+		Tween.Completed:Once(function()
+			Card:Destroy()
 		end)
 	else
-		card:Destroy()
+		Card:Destroy()
 	end
 end
 

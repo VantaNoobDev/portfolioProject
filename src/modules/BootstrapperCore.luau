@@ -49,10 +49,10 @@ function BootstrapperCore.Start(Deps: Dependencies, Roots: { Instance }, Options
 	const ModuleLoader = Deps.ModuleLoader
 	const ServiceBag = Deps.ServiceBag
 
-	return Promise.new(function(resolve: (any) -> (), reject: (any) -> (), onCancel: (() -> ()) -> ())
+	return Promise.new(function(Resolve: (any) -> (), Reject: (any) -> (), OnCancel: (() -> ()) -> ())
 		const Bag = ServiceBag.new(nil, Options)
 
-		onCancel(function()
+		OnCancel(function()
 			Bag:Destroy()
 		end)
 
@@ -76,11 +76,11 @@ function BootstrapperCore.Start(Deps: Dependencies, Roots: { Instance }, Options
 
 		if not Ok then
 			Bag:Destroy()
-			reject(Err)
+			Reject(Err)
 			return
 		end
 
-		resolve(Bag)
+		Resolve(Bag)
 	end)
 end
 

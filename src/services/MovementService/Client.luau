@@ -1,78 +1,51 @@
 --!strict
 --!native
 
---[[
-	MovementService (client)
-	------------------------
-	Input only. It turns key presses into "please sprint / crouch / dash" requests. It does not move the
-	character, change speed or guess whether the request will succeed. The server decides, and the result
-	(WalkSpeed, dash velocity) arrives through normal replication.
-]]
-
---// Services //
 const ContextActionService = game:GetService("ContextActionService")
 
---// Modules //
+const Promise = require("@game/ReplicatedStorage/Packages/Promise")
+
 const Config = require("@game/ReplicatedStorage/Shared/Config/MovementConfig")
 const Network = require("@game/ReplicatedStorage/Network/MovementPackets")
 
---// Types //
-type Action = {
-	Name: string,
-	Key: Enum.KeyCode,
-	Request: () -> (), -- sends the packet
-	TouchPosition: UDim2, -- on-screen button position for touch devices
-}
-
---// Actions //
--- One table instead of three copy-pasted handlers: adding a fourth mechanic (slide, say) is one more row.
-const _actions: { Action } = {
-	{
-		Name = "Sprint",
-		Key = Config.Hotkeys.Sprint,
-		Request = Network.packets.AttemptSprint.send,
-		TouchPosition = UDim2.fromScale(0.715, 0.445),
-	},
-	{
-		Name = "Crouch",
-		Key = Config.Hotkeys.Crouch,
-		Request = Network.packets.AttemptCrouch.send,
-		TouchPosition = UDim2.fromScale(0.715, 0.545),
-	},
-	{
-		Name = "Dash",
-		Key = Config.Hotkeys.Dash,
-		Request = Network.packets.AttemptDash.send,
-		TouchPosition = UDim2.fromScale(0.715, 0.645),
-	},
-}
+local _initPromise: any = nil
 
 const Client = {}
 
-function Client.init() end
-
-function Client.start()
-	for _, Action in _actions do
-		ContextActionService:BindAction(
-			Action.Name,
-			function(_: string, InputState: Enum.UserInputState, _: InputObject)
-				-- Begin only: releasing the key must not send a second request.
-				if InputState == Enum.UserInputState.Begin then
-					Action.Request()
-				end
-			end,
-			true,
-			Action.Key
-		)
-
-		ContextActionService:SetPosition(Action.Name, Action.TouchPosition)
+const function onSprintAction(_: string, InputState: Enum.UserInputState, _: InputObject)
+	if InputState == Enum.UserInputState.Begin then
+		Network.packets.AttemptSprint.send()
 	end
 end
 
-function Client.destroy()
-	for _, Action in _actions do
-		ContextActionService:UnbindAction(Action.Name)
+const function onCrouchAction(_: string, InputState: Enum.UserInputState, _: InputObject)
+	if InputState == Enum.UserInputState.Begin then
+		Network.packets.AttemptCrouch.send()
 	end
 end
 
-return table.freeze(Client)
+const function onDashAction(_: string, InputState: Enum.UserInputState, _: InputObject)
+	if InputState == Enum.UserInputState.Begin then
+		Network.packets.AttemptDash.send()
+	end
+end
+
+function Client.init()
+	if _initPromise then
+		return _initPromise
+	end
+
+	_initPromise = Promise.try(function()
+		ContextActionService:BindAction("Sprint", onSprintAction, true, Config.Hotkeys.Sprint)
+		ContextActionService:BindAction("Crouch", onCrouchAction, true, Config.Hotkeys.Crouch)
+		ContextActionService:BindAction("Dash", onDashAction, true, Config.Hotkeys.Dash)
+
+		ContextActionService:SetPosition("Sprint", UDim2.fromScale(0.715, 0.445))
+		ContextActionService:SetPosition("Crouch", UDim2.fromScale(0.715, 0.545))
+		ContextActionService:SetPosition("Dash", UDim2.fromScale(0.715, 0.645))
+	end)
+
+	return _initPromise
+end
+
+return Client

@@ -57,15 +57,13 @@ type Fields = {
 
 --// Internal //
 
-local function GetConfig(currency: Currency): CurrencyConfig
-	local config = EconomyConfig[currency]
+local function GetConfig(CurrencyValueValue: Currency): CurrencyConfig
+	local Config = EconomyConfig[CurrencyValueValue]
 
-	assert(config, `Invalid currency: {currency}`)
+	assert(Config, `Invalid currency: {CurrencyValueValue}`)
 
-	return config
+	return Config
 end
-
-local _initPromise: any
 
 --// Service //
 
@@ -73,42 +71,36 @@ local EconomyService = {}
 
 type EconomyService = typeof(setmetatable({} :: Fields, { __index = EconomyService }))
 
-function EconomyService.init(self: EconomyService, bag: any)
-	if _initPromise then
-		return _initPromise
-	end
-
-	_initPromise = Promise.new(function(resolve, _reject)
-		local playerData = self.PlayerData
-		if not playerData then
-			playerData = bag:GetService(PlayerDataService)
+function EconomyService.init(self: EconomyService, Bag: any)
+	return Promise.new(function(Resolve, _reject)
+		local PlayerDataValue = self.PlayerData
+		if not PlayerDataValue then
+			PlayerDataValue = Bag:GetService(PlayerDataService)
 		end
 
-		self.PlayerData = playerData
+		self.PlayerData = PlayerDataValue
 		self.Trove = Trove.new()
 		self.Cache = setmetatable({}, { __mode = "k" }) :: any
 		self.Pending = setmetatable({}, { __mode = "k" }) :: any
 		self.Destroyed = false
 
-		resolve()
+		Resolve()
 	end)
-
-	return _initPromise
 end
 
 function EconomyService.start(self: EconomyService)
-	self.Trove:Connect(Players.PlayerAdded, function(player: Player)
-		self:_initializeAndWarn(player)
+	self.Trove:Connect(Players.PlayerAdded, function(PlayerValue: Player)
+		self:_initializeAndWarn(PlayerValue)
 	end)
 
-	self.Trove:Add(self.PlayerData:OnPlayerRemoving(function(player: Player)
-		self:_cleanupPlayer(player)
+	self.Trove:Add(self.PlayerData:OnPlayerRemoving(function(PlayerValue: Player)
+		self:_cleanupPlayer(PlayerValue)
 	end))
 
 	-- Players who joined before start(). Not awaited: one slow data load must not hold up other services.
 	-- Use WaitForPlayer to wait for a specific player.
-	for _, player in Players:GetPlayers() do
-		self:_initializeAndWarn(player)
+	for _, PlayerValue in Players:GetPlayers() do
+		self:_initializeAndWarn(PlayerValue)
 	end
 end
 
@@ -121,8 +113,8 @@ function EconomyService.destroy(self: EconomyService)
 	end
 
 	if self.Pending then
-		for _, pending in self.Pending do
-			pending:cancel()
+		for _, PendingValue in self.Pending do
+			PendingValue:cancel()
 		end
 
 		table.clear(self.Pending)
@@ -135,48 +127,53 @@ end
 
 --// Public API //
 
-function EconomyService.IsReady(self: EconomyService, player: Player): boolean
-	return self.Cache[player] ~= nil
+function EconomyService.IsReady(self: EconomyService, PlayerValue: Player): boolean
+	return self.Cache[PlayerValue] ~= nil
 end
 
 -- Resolves once the player's economy data is loaded.
-function EconomyService.WaitForPlayer(self: EconomyService, player: Player)
-	if self.Cache[player] then
+function EconomyService.WaitForPlayer(self: EconomyService, PlayerValue: Player)
+	if self.Cache[PlayerValue] then
 		return Promise.resolve()
 	end
 
-	local pending = self.Pending[player]
+	local PendingValue = self.Pending[PlayerValue]
 
-	if pending then
-		return pending
+	if PendingValue then
+		return PendingValue
 	end
 
-	return Promise.reject(`{player.Name} is not tracked by EconomyService.`)
+	return Promise.reject(`{PlayerValue.Name} is not tracked by EconomyService.`)
 end
 
-function EconomyService.GetBalance(self: EconomyService, player: Player, currency: Currency): number
-	return self:_getCurrencyValue(player, currency)()
+function EconomyService.GetBalance(self: EconomyService, PlayerValue: Player, CurrencyValueValue: Currency): number
+	return self:_getCurrencyValue(PlayerValue, CurrencyValueValue)()
 end
 
-function EconomyService.CanAfford(self: EconomyService, player: Player, currency: Currency, amount: number): boolean
-	return EconomyRules.CanAfford(self:GetBalance(player, currency), amount)
+function EconomyService.CanAfford(
+	self: EconomyService,
+	PlayerValue: Player,
+	CurrencyValueValue: Currency,
+	Amount: number
+): boolean
+	return EconomyRules.CanAfford(self:GetBalance(PlayerValue, CurrencyValueValue), Amount)
 end
 
 -- Returns (success, errorMessage). Expected failures don't throw.
 function EconomyService.AddBalance(
 	self: EconomyService,
-	player: Player,
-	currency: Currency,
-	amount: number
+	PlayerValue: Player,
+	CurrencyValueValue: Currency,
+	Amount: number
 ): (boolean, string?)
-	local currencyValue = self:_getCurrencyValue(player, currency)
-	local newBalance, reason = EconomyRules.Add(currencyValue(), amount, GetConfig(currency))
+	local CurrencyValueValueValue = self:_getCurrencyValue(PlayerValue, CurrencyValueValue)
+	local NewBalance, Reason = EconomyRules.Add(CurrencyValueValueValue(), Amount, GetConfig(CurrencyValueValue))
 
-	if newBalance == nil then
-		return false, reason
+	if NewBalance == nil then
+		return false, Reason
 	end
 
-	currencyValue(newBalance)
+	CurrencyValueValueValue(NewBalance)
 
 	return true, nil
 end
@@ -184,110 +181,114 @@ end
 -- Atomic check + subtract, so no separate CanAfford call is needed.
 function EconomyService.SubtractBalance(
 	self: EconomyService,
-	player: Player,
-	currency: Currency,
-	amount: number
+	PlayerValue: Player,
+	CurrencyValueValue: Currency,
+	Amount: number
 ): (boolean, string?)
-	local currencyValue = self:_getCurrencyValue(player, currency)
-	local newBalance, reason = EconomyRules.Subtract(currencyValue(), amount, GetConfig(currency))
+	local CurrencyValueValueValue = self:_getCurrencyValue(PlayerValue, CurrencyValueValue)
+	local NewBalance, Reason = EconomyRules.Subtract(CurrencyValueValueValue(), Amount, GetConfig(CurrencyValueValue))
 
-	if newBalance == nil then
-		return false, reason
+	if NewBalance == nil then
+		return false, Reason
 	end
 
-	currencyValue(newBalance)
+	CurrencyValueValueValue(NewBalance)
 
 	return true, nil
 end
 
 function EconomyService.SetBalance(
 	self: EconomyService,
-	player: Player,
-	currency: Currency,
-	amount: number
+	PlayerValue: Player,
+	CurrencyValueValue: Currency,
+	Amount: number
 ): (boolean, string?)
-	local currencyValue = self:_getCurrencyValue(player, currency)
-	local newBalance, reason = EconomyRules.Set(amount, GetConfig(currency))
+	local CurrencyValueValueValue = self:_getCurrencyValue(PlayerValue, CurrencyValueValue)
+	local NewBalance, Reason = EconomyRules.Set(Amount, GetConfig(CurrencyValueValue))
 
-	if newBalance == nil then
-		return false, reason
+	if NewBalance == nil then
+		return false, Reason
 	end
 
-	currencyValue(newBalance)
+	CurrencyValueValueValue(NewBalance)
 
 	return true, nil
 end
 
 --// Private //
 
-function EconomyService._getCurrencyValue(self: EconomyService, player: Player, currency: Currency): CurrencyValue
-	GetConfig(currency)
+function EconomyService._getCurrencyValue(
+	self: EconomyService,
+	PlayerValue: Player,
+	CurrencyValueValue: Currency
+): CurrencyValue
+	GetConfig(CurrencyValueValue)
 
-	local playerCache = self.Cache[player]
+	local PlayerCacheValue = self.Cache[PlayerValue]
 
-	assert(playerCache, `Economy data not ready for {player.Name}. Use WaitForPlayer first.`)
+	assert(PlayerCacheValue, `Economy data not ready for {PlayerValue.Name}. Use WaitForPlayer first.`)
 
-	local currencyValue = playerCache.Currencies[currency]
+	local CurrencyValueValueValue = PlayerCacheValue.Currencies[CurrencyValueValue]
 
-	assert(currencyValue, `Missing currency accessor for {currency}`)
+	assert(CurrencyValueValueValue, `Missing currency accessor for {CurrencyValueValue}`)
 
-	return currencyValue
+	return CurrencyValueValueValue
 end
 
-function EconomyService._initializePlayer(self: EconomyService, player: Player)
-	if self.Cache[player] then
+function EconomyService._initializePlayer(self: EconomyService, PlayerValue: Player)
+	if self.Cache[PlayerValue] then
 		return Promise.resolve()
 	end
 
-	if self.Pending[player] then
-		return self.Pending[player]
+	if self.Pending[PlayerValue] then
+		return self.Pending[PlayerValue]
 	end
 
-	local promise = Promise.defer(function()
-		local data = self.PlayerData:WaitForData(player)
+	local PromiseValue = Promise.defer(function()
+		local Data = self.PlayerData:WaitForData(PlayerValue)
 
 		-- The player left, or the service was destroyed, while we were waiting: don't create a stale cache.
-		if self.Destroyed or player.Parent == nil then
+		if self.Destroyed or PlayerValue.Parent == nil then
 			return
 		end
 
-		assert(data ~= nil, `Data failed to load for {player.Name}`)
+		assert(Data ~= nil, `Data failed to load for {PlayerValue.Name}`)
 
-		local currencies: { [Currency]: CurrencyValue } = {}
+		local CurrenciesValue: { [Currency]: CurrencyValue } = {}
 
-		-- Each currency is a field on the player's data, so read/write that field directly.
-		for currency in EconomyConfig do
-			currencies[currency] = function(newValue: number?): any
-				if newValue == nil then
-					return data[currency]
+		-- Data is a DataService Value wrapper: call a field to read it, call it with an argument to write.
+		for CurrencyValueValue in EconomyConfig do
+			CurrenciesValue[CurrencyValueValue :: Currency] = function(NewValue: number?): any
+				if NewValue == nil then
+					return Data[CurrencyValueValue]()
 				end
 
-				data[currency] = newValue
+				Data[CurrencyValueValue](NewValue)
 				return nil
 			end :: any
 		end
 
-		self.Cache[player] = { Currencies = currencies }
+		self.Cache[PlayerValue] = { Currencies = CurrenciesValue }
 	end)
 
-	self.Pending[player] = promise
+	self.Pending[PlayerValue] = PromiseValue
 
-	promise:finally(function()
-		self.Pending[player] = nil
+	PromiseValue:finally(function()
+		self.Pending[PlayerValue] = nil
 	end)
 
-	return promise
+	return PromiseValue
 end
 
-function EconomyService._initializeAndWarn(self: EconomyService, player: Player)
-	return self:_initializePlayer(player):catch(function(err)
-		warn(`[EconomyService] {err}`)
+function EconomyService._initializeAndWarn(self: EconomyService, PlayerValue: Player)
+	return self:_initializePlayer(PlayerValue):catch(function(Err)
+		warn(`[EconomyService] {Err}`)
 	end)
 end
 
-function EconomyService._cleanupPlayer(self: EconomyService, player: Player)
-	self.Cache[player] = nil
-	self.Pending[player] = nil
+function EconomyService._cleanupPlayer(self: EconomyService, PlayerValue: Player)
+	self.Cache[PlayerValue] = nil
+	self.Pending[PlayerValue] = nil
 end
 
 return table.freeze(EconomyService)

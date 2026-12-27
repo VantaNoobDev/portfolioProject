@@ -7,6 +7,12 @@
         "$className": "Folder",
         "Services": {
           "$className": "Folder",
+          "AbilityService": {
+            "$className": "Folder",
+            "AbilityServiceClient": {
+              "$path": "src/services/AbilityService/Client.luau"
+            }
+          },
           "MovementService": {
             "$className": "Folder",
             "MovementServiceClient": {
@@ -64,6 +70,9 @@
         },
         "Config": {
           "$className": "Folder",
+          "CourseConfig": {
+            "$path": "src/config/CourseConfig.luau"
+          },
           "EconomyConfig": {
             "$path": "src/config/EconomyConfig.luau"
           },
@@ -72,6 +81,9 @@
           },
           "MovementConfig": {
             "$path": "src/config/MovementConfig.luau"
+          },
+          "UnlockConfig": {
+            "$path": "src/config/UnlockConfig.luau"
           }
         },
         "Data": {
@@ -91,6 +103,9 @@
         },
         "MovementPackets": {
           "$path": "src/network/MovementPackets.luau"
+        },
+        "UnlockPackets": {
+          "$path": "src/network/UnlockPackets.luau"
         }
       },
       "Assets": {
@@ -114,6 +129,12 @@
       },
       "Services": {
         "$className": "Folder",
+        "CourseService": {
+          "$className": "Folder",
+          "CourseServiceServer": {
+            "$path": "src/services/CourseService/Server.luau"
+          }
+        },
         "EconomyService": {
           "$className": "Folder",
           "EconomyServiceServer": {
@@ -124,15 +145,18 @@
           "$className": "Folder",
           "MovementServiceServer": {
             "$path": "src/services/MovementService/Server.luau"
-          },
-          "MovementServiceValidator": {
-            "$path": "src/services/MovementService/Validator.luau"
           }
         },
         "PlayerDataService": {
           "$className": "Folder",
           "PlayerDataServiceServer": {
             "$path": "src/services/PlayerDataService/Server.luau"
+          }
+        },
+        "UnlockService": {
+          "$className": "Folder",
+          "UnlockServiceServer": {
+            "$path": "src/services/UnlockService/Server.luau"
           }
         }
       },

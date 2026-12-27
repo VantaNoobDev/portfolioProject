@@ -5,7 +5,7 @@ const UITheme = require("../Utility/UIThemes")
 
 -- Types --
 export type ProgressBar = {
-	SetProgress: (self: ProgressBar, progress: number, animated: boolean?) -> (),
+	SetProgress: (self: ProgressBar, Progress: number, Animated: boolean?) -> (),
 	Destroy: (self: ProgressBar) -> (),
 }
 
@@ -17,56 +17,56 @@ type ProgressBarData = {
 
 const ProgressBarModule = {}
 
-function ProgressBarModule.NewProgressBar(container: Frame): ProgressBar
-	const fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.Size = UDim2.fromScale(0, 1)
-	fill.BackgroundColor3 = UITheme.Colors.Success
-	fill.BorderSizePixel = 0
-	fill.Parent = container
+function ProgressBarModule.NewProgressBar(ContainerValue: Frame): ProgressBar
+	const FillValue = Instance.new("Frame")
+	FillValue.Name = "Fill"
+	FillValue.Size = UDim2.fromScale(0, 1)
+	FillValue.BackgroundColor3 = UITheme.Colors.Success
+	FillValue.BorderSizePixel = 0
+	FillValue.Parent = ContainerValue
 
-	const corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 4)
-	corner.Parent = fill
+	const Corner = Instance.new("UICorner")
+	Corner.CornerRadius = UDim.new(0, 4)
+	Corner.Parent = FillValue
 
-	const data: ProgressBarData = {
-		Container = container,
-		Fill = fill,
+	const Data: ProgressBarData = {
+		Container = ContainerValue,
+		Fill = FillValue,
 		CurrentProgress = 0,
 	}
 
-	local currentTween: Tween? = nil
+	local CurrentTween: Tween? = nil
 
-	const functions = {} :: any
+	const Functions = {} :: any
 
-	function functions:SetProgress(progress: number, animated: boolean?)
-		assert(progress == progress, "Progress cannot be NaN")
+	function Functions:SetProgress(Progress: number, Animated: boolean?)
+		assert(Progress == Progress, "Progress cannot be NaN")
 
-		progress = math.clamp(progress, 0, 1)
-		data.CurrentProgress = progress
+		Progress = math.clamp(Progress, 0, 1)
+		Data.CurrentProgress = Progress
 
-		const target = {
-			Size = UDim2.fromScale(progress, 1),
+		const Target = {
+			Size = UDim2.fromScale(Progress, 1),
 		}
 
 		-- Cancel first so an instant update isn't overwritten by an animation still in flight.
-		TweenUtil.Cancel(currentTween)
-		currentTween = nil
+		TweenUtil.Cancel(CurrentTween)
+		CurrentTween = nil
 
-		if animated then
-			currentTween =
-				TweenUtil.Play(data.Fill, TweenInfo.new(UITheme.Animation.Normal + 0.05, Enum.EasingStyle.Quad), target)
+		if Animated then
+			CurrentTween =
+				TweenUtil.Play(Data.Fill, TweenInfo.new(UITheme.Animation.Normal + 0.05, Enum.EasingStyle.Quad), Target)
 		else
-			data.Fill.Size = target.Size
+			Data.Fill.Size = Target.Size
 		end
 	end
 
-	function functions:Destroy()
-		TweenUtil.Cancel(currentTween)
-		data.Fill:Destroy()
+	function Functions:Destroy()
+		TweenUtil.Cancel(CurrentTween)
+		Data.Fill:Destroy()
 	end
 
-	return functions
+	return Functions
 end
 
 return table.freeze(ProgressBarModule)

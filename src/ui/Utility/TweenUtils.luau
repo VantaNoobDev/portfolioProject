@@ -9,60 +9,60 @@ type Properties = { [string]: any }
 
 const _active: { [Instance]: { [string]: Tween } } = setmetatable({}, { __mode = "k" }) :: any
 
-function TweenUtil.Create(instance: Instance, tweenInfo: TweenInfo, properties: Properties): Tween
-	return TweenService:Create(instance, tweenInfo, properties)
+function TweenUtil.Create(Target: Instance, Info: TweenInfo, Goals: Properties): Tween
+	return TweenService:Create(Target, Info, Goals)
 end
 
-function TweenUtil.Play(instance: Instance, tweenInfo: TweenInfo, properties: Properties): Tween
-	local perInstance = _active[instance]
-	if not perInstance then
-		perInstance = {}
-		_active[instance] = perInstance
+function TweenUtil.Play(Target: Instance, Info: TweenInfo, Goals: Properties): Tween
+	local PerInstance = _active[Target]
+	if not PerInstance then
+		PerInstance = {}
+		_active[Target] = PerInstance
 	end
-	const running = perInstance :: { [string]: Tween }
+	const Running = PerInstance :: { [string]: Tween }
 
 	-- Cancel anything already animating these properties --
-	for property in properties do
-		const previous = running[property]
-		if previous then
-			previous:Cancel()
+	for Property in Goals do
+		const Previous = Running[Property]
+		if Previous then
+			Previous:Cancel()
 		end
 	end
 
-	const tween = TweenUtil.Create(instance, tweenInfo, properties)
-	for property in properties do
-		running[property] = tween
+	const Tween = TweenUtil.Create(Target, Info, Goals)
+	for Property in Goals do
+		Running[Property] = Tween
 	end
 
-	tween.Completed:Once(function()
-		for property in properties do
-			if running[property] == tween then
-				running[property] = nil
+	Tween.Completed:Once(function()
+		for Property in Goals do
+			if Running[Property] == Tween then
+				Running[Property] = nil
 			end
 		end
 	end)
 
-	tween:Play()
-	return tween
+	Tween:Play()
+	return Tween
 end
 
-function TweenUtil.Cancel(tween: Tween?): ()
-	if tween then
-		tween:Cancel()
+function TweenUtil.Cancel(Tween: Tween?): ()
+	if Tween then
+		Tween:Cancel()
 	end
 end
 
-function TweenUtil.PlayAndWait(instance: Instance, tweenInfo: TweenInfo, properties: Properties): Enum.PlaybackState
-	const tween = TweenUtil.Play(instance, tweenInfo, properties)
+function TweenUtil.PlayAndWait(Target: Instance, Info: TweenInfo, Goals: Properties): Enum.PlaybackState
+	const Tween = TweenUtil.Play(Target, Info, Goals)
 
-	const thread = coroutine.running()
-	const timeout = task.delay(tweenInfo.Time + tweenInfo.DelayTime + 1, function()
-		task.spawn(thread, Enum.PlaybackState.Cancelled)
+	const Thread = coroutine.running()
+	const Timeout = task.delay(Info.Time + Info.DelayTime + 1, function()
+		task.spawn(Thread, Enum.PlaybackState.Cancelled)
 	end)
 
-	const state = tween.Completed:Wait()
-	task.cancel(timeout)
-	return state
+	const State = Tween.Completed:Wait()
+	task.cancel(Timeout)
+	return State
 end
 
 return table.freeze(TweenUtil)

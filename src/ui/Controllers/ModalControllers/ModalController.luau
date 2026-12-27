@@ -27,144 +27,144 @@ function ModalController.init(): ()
 		return
 	end
 
-	const screenGui = Instance.new("ScreenGui")
-	screenGui.Name = "Modals"
-	screenGui.ResetOnSpawn = false
-	screenGui.DisplayOrder = 100
-	screenGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	const ScreenGui = Instance.new("ScreenGui")
+	ScreenGui.Name = "Modals"
+	ScreenGui.ResetOnSpawn = false
+	ScreenGui.DisplayOrder = 100
+	ScreenGui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-	_screenGui = screenGui
+	_screenGui = ScreenGui
 end
 
 -- Does not yield: the modal fades out on its own and destroys itself afterwards, so callers
 -- (button callbacks, a second Show) never wait on the animation.
 function ModalController.Close(): ()
-	const modal = _activeModal
+	const Modal = _activeModal
 
-	if not modal then
+	if not Modal then
 		return
 	end
 
 	_activeModal = nil
 
-	const fadeInfo = TweenInfo.new(UITheme.Animation.Normal - 0.05)
-	const dialog = modal:FindFirstChild("Dialog") :: CanvasGroup?
+	const FadeInfo = TweenInfo.new(UITheme.Animation.Normal - 0.05)
+	const Dialog = Modal:FindFirstChild("Dialog") :: CanvasGroup?
 
-	if dialog then
-		TweenUtil.Play(dialog, fadeInfo, { GroupTransparency = 1 })
+	if Dialog then
+		TweenUtil.Play(Dialog, FadeInfo, { GroupTransparency = 1 })
 	end
 
-	const tween = TweenUtil.Play(modal, fadeInfo, { BackgroundTransparency = 1 })
+	const Tween = TweenUtil.Play(Modal, FadeInfo, { BackgroundTransparency = 1 })
 
-	tween.Completed:Once(function()
-		modal:Destroy()
+	Tween.Completed:Once(function()
+		Modal:Destroy()
 	end)
 end
 
-function ModalController.Show(options: ModalOptions): ()
+function ModalController.Show(Options: ModalOptions): ()
 	assert(_screenGui, "ModalController is not initialized")
 
 	if _activeModal then
 		ModalController.Close()
 	end
 
-	const overlay = Instance.new("Frame")
-	overlay.Name = "Modal"
-	overlay.Size = UDim2.fromScale(1, 1)
-	overlay.BackgroundColor3 = Color3.new(0, 0, 0)
-	overlay.BackgroundTransparency = 1
-	overlay.Active = true -- sinks clicks so the UI behind the modal can't be used
-	overlay.Parent = _screenGui
+	const Overlay = Instance.new("Frame")
+	Overlay.Name = "Modal"
+	Overlay.Size = UDim2.fromScale(1, 1)
+	Overlay.BackgroundColor3 = Color3.new(0, 0, 0)
+	Overlay.BackgroundTransparency = 1
+	Overlay.Active = true -- sinks clicks so the UI behind the modal can't be used
+	Overlay.Parent = _screenGui
 
-	_activeModal = overlay
+	_activeModal = Overlay
 
-	const dialog = Instance.new("CanvasGroup")
-	dialog.Name = "Dialog"
-	dialog.GroupTransparency = 1
-	dialog.AnchorPoint = Vector2.new(0.5, 0.5)
-	dialog.Position = UDim2.fromScale(0.5, 0.5)
-	dialog.Size = UDim2.fromOffset(360, 190)
-	dialog.BackgroundColor3 = UITheme.Colors.Background
-	dialog.BorderSizePixel = 0
-	dialog.Parent = overlay
+	const Dialog = Instance.new("CanvasGroup")
+	Dialog.Name = "Dialog"
+	Dialog.GroupTransparency = 1
+	Dialog.AnchorPoint = Vector2.new(0.5, 0.5)
+	Dialog.Position = UDim2.fromScale(0.5, 0.5)
+	Dialog.Size = UDim2.fromOffset(360, 190)
+	Dialog.BackgroundColor3 = UITheme.Colors.Background
+	Dialog.BorderSizePixel = 0
+	Dialog.Parent = Overlay
 
-	const corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 10)
-	corner.Parent = dialog
+	const Corner = Instance.new("UICorner")
+	Corner.CornerRadius = UDim.new(0, 10)
+	Corner.Parent = Dialog
 
-	const title = Instance.new("TextLabel")
-	title.Position = UDim2.fromOffset(16, 12)
-	title.Size = UDim2.new(1, -32, 0, 32)
-	title.BackgroundTransparency = 1
-	title.Text = options.Title
-	title.TextColor3 = UITheme.Colors.Text
-	title.Font = UITheme.Fonts.Bold
-	title.TextSize = UITheme.Sizes.Large
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Parent = dialog
+	const TitleLabel = Instance.new("TextLabel")
+	TitleLabel.Position = UDim2.fromOffset(16, 12)
+	TitleLabel.Size = UDim2.new(1, -32, 0, 32)
+	TitleLabel.BackgroundTransparency = 1
+	TitleLabel.Text = Options.Title
+	TitleLabel.TextColor3 = UITheme.Colors.Text
+	TitleLabel.Font = UITheme.Fonts.Bold
+	TitleLabel.TextSize = UITheme.Sizes.Large
+	TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	TitleLabel.Parent = Dialog
 
-	const message = Instance.new("TextLabel")
-	message.Position = UDim2.fromOffset(16, 50)
-	message.Size = UDim2.new(1, -32, 0, 65)
-	message.BackgroundTransparency = 1
-	message.Text = options.Message
-	message.TextColor3 = UITheme.Colors.SubText
-	message.Font = UITheme.Fonts.Primary
-	message.TextSize = UITheme.Sizes.Medium
-	message.TextWrapped = true
-	message.TextXAlignment = Enum.TextXAlignment.Left
-	message.Parent = dialog
+	const MessageLabel = Instance.new("TextLabel")
+	MessageLabel.Position = UDim2.fromOffset(16, 50)
+	MessageLabel.Size = UDim2.new(1, -32, 0, 65)
+	MessageLabel.BackgroundTransparency = 1
+	MessageLabel.Text = Options.Message
+	MessageLabel.TextColor3 = UITheme.Colors.SubText
+	MessageLabel.Font = UITheme.Fonts.Primary
+	MessageLabel.TextSize = UITheme.Sizes.Medium
+	MessageLabel.TextWrapped = true
+	MessageLabel.TextXAlignment = Enum.TextXAlignment.Left
+	MessageLabel.Parent = Dialog
 
-	const function createButton(name: string, text: string, position: UDim2, color: Color3, callback: (() -> ())?)
-		const button = Instance.new("TextButton")
-		button.Name = name
-		button.Position = position
-		button.Size = UDim2.fromOffset(145, 38)
-		button.BackgroundColor3 = color
-		button.Text = text
-		button.TextColor3 = UITheme.Colors.Text
-		button.Font = UITheme.Fonts.Bold
-		button.TextSize = UITheme.Sizes.Medium
-		button.AutoButtonColor = true
-		button.Parent = dialog
+	const function createButton(Name: string, Text: string, Position: UDim2, Color: Color3, Callback: (() -> ())?)
+		const Button = Instance.new("TextButton")
+		Button.Name = Name
+		Button.Position = Position
+		Button.Size = UDim2.fromOffset(145, 38)
+		Button.BackgroundColor3 = Color
+		Button.Text = Text
+		Button.TextColor3 = UITheme.Colors.Text
+		Button.Font = UITheme.Fonts.Bold
+		Button.TextSize = UITheme.Sizes.Medium
+		Button.AutoButtonColor = true
+		Button.Parent = Dialog
 
-		const buttonCorner = Instance.new("UICorner")
-		buttonCorner.CornerRadius = UDim.new(0, 6)
-		buttonCorner.Parent = button
+		const ButtonCorner = Instance.new("UICorner")
+		ButtonCorner.CornerRadius = UDim.new(0, 6)
+		ButtonCorner.Parent = Button
 
-		button.Activated:Connect(function()
-			if _activeModal ~= overlay then
+		Button.Activated:Connect(function()
+			if _activeModal ~= Overlay then
 				return
 			end
 
 			ModalController.Close()
 
-			if callback then
-				callback()
+			if Callback then
+				Callback()
 			end
 		end)
 	end
 
 	createButton(
 		"Cancel",
-		options.CancelText or "Cancel",
+		Options.CancelText or "Cancel",
 		UDim2.new(0, 16, 1, -52),
 		UITheme.Colors.Secondary,
-		options.OnCancel
+		Options.OnCancel
 	)
 
 	createButton(
 		"Confirm",
-		options.ConfirmText or "Confirm",
+		Options.ConfirmText or "Confirm",
 		UDim2.new(1, -161, 1, -52),
 		UITheme.Colors.Primary,
-		options.OnConfirm
+		Options.OnConfirm
 	)
 
-	const openInfo = TweenInfo.new(UITheme.Animation.Normal)
+	const OpenInfo = TweenInfo.new(UITheme.Animation.Normal)
 
-	TweenUtil.Play(overlay, openInfo, { BackgroundTransparency = 0.4 })
-	TweenUtil.Play(dialog, openInfo, { GroupTransparency = 0 })
+	TweenUtil.Play(Overlay, OpenInfo, { BackgroundTransparency = 0.4 })
+	TweenUtil.Play(Dialog, OpenInfo, { GroupTransparency = 0 })
 end
 
 return table.freeze(ModalController)

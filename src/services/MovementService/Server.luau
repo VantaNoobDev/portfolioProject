@@ -1,33 +1,18 @@
 --!strict
 --!native
 
---[[
-	MovementService (server)
-	------------------------
-	Owns the *rules* of movement, not the physics. It answers one question: "is this player allowed to be
-	sprinting / crouching / dashing right now?" It does that with one state machine per mechanic per player,
-	and announces every change through signals. It never touches Humanoid.WalkSpeed or creates constraints;
-	MovementController listens to the signals and does that. Splitting rules from effects means you can change
-	how a dash looks without touching the code that decides whether a dash is legal.
-
-	Lifecycle (ServiceBag):
-	  init  -> nothing to set up
-	  start -> connect packet listeners and player events (runs after every service has finished init)
-]]
-
 --// Services //
 const Players = game:GetService("Players")
 
 --// Packages //
+const Promise = require("@game/ReplicatedStorage/Packages/Promise")
 const Signal = require("@game/ReplicatedStorage/Packages/Signal")
-const Trove = require("@game/ReplicatedStorage/Packages/Trove")
 
 --// Modules //
 const StateMachine = require("@game/ReplicatedStorage/Shared/Modules/StateMachine")
 const RateLimiter = require("@game/ReplicatedStorage/Shared/Modules/RateLimiter")
 const Network = require("@game/ReplicatedStorage/Network/MovementPackets")
 const Utils = require("@game/ReplicatedStorage/Shared/Services/MovementService/MovementServiceUtils")
-const Config = require("@game/ReplicatedStorage/Shared/Config/MovementConfig")
 
 --// Types //
 type StateMachineLike = {
@@ -37,18 +22,17 @@ type StateMachineLike = {
 	Destroy: (self: any) -> (),
 }
 
+type PlayerRuntime = {
+	SprintStates: StateMachineLike,
+	CrouchStates: StateMachineLike,
+	DashStates: StateMachineLike,
+}
+
 type SignalLike<T...> = {
 	Connect: (self: SignalLike<T...>, Callback: (T...) -> ()) -> any,
 	Once: (self: SignalLike<T...>, Callback: (T...) -> ()) -> any,
 	Fire: (self: SignalLike<T...>, T...) -> (),
 	Wait: (self: SignalLike<T...>) -> T...,
-}
-
-type PlayerRuntime = {
-	SprintStates: StateMachineLike,
-	CrouchStates: StateMachineLike,
-	DashStates: StateMachineLike,
-	Trove: any, -- everything that must be cleaned up when the player leaves
 }
 
 --// Service //
@@ -59,30 +43,22 @@ const Server = {
 	CrouchStarted = Signal.new() :: SignalLike<Player>,
 	CrouchEnded = Signal.new() :: SignalLike<Player>,
 
+	-- A dash ends on its own after a timeout, so only a start signal is needed. --
 	DashStarted = Signal.new() :: SignalLike<Player>,
-	DashEnded = Signal.new() :: SignalLike<Player>, -- fires when the dash itself is over (cooldown still running)
 }
 
--- One runtime per player. Plain table: removePlayer cleans it explicitly, so weak keys would add nothing.
+-- One runtime per player. Cleaned up explicitly in removePlayer. --
 const _runtimes = {} :: { [Player]: PlayerRuntime }
-const _trove = Trove.new()
 
 const _sprintLimiter = RateLimiter.new(Utils.SPRINT_RATE_LIMIT, Utils.SPRINT_RATE_REFILL)
 const _crouchLimiter = RateLimiter.new(Utils.CROUCH_RATE_LIMIT, Utils.CROUCH_RATE_REFILL)
 const _dashLimiter = RateLimiter.new(Utils.DASH_RATE_LIMIT, Utils.DASH_RATE_REFILL)
 
---// Runtime //
+--// Private states //
+local _initPromise: any = nil
+local _characterConnections: { [unknown | number]: RBXScriptConnection } = {}
+
 const function createRuntime(Player: Player): PlayerRuntime
-	-- Some state machines run OnEnter for their initial state when started. We don't want a "sprint ended" signal
-	-- for a player who never sprinted, so signals only fire once the runtime is fully built.
-	local Armed = false
-
-	const function fire(Event: SignalLike<Player>)
-		if Armed then
-			Event:Fire(Player)
-		end
-	end
-
 	const SprintStates = StateMachine.new({
 		Initial = "NoSprint",
 
@@ -91,7 +67,7 @@ const function createRuntime(Player: Player): PlayerRuntime
 				Transitions = { "Sprinting" },
 
 				OnEnter = function()
-					fire(Server.SprintEnded)
+					Server.SprintEnded:Fire(Player)
 				end,
 			},
 
@@ -99,7 +75,7 @@ const function createRuntime(Player: Player): PlayerRuntime
 				Transitions = { "NoSprint" },
 
 				OnEnter = function()
-					fire(Server.SprintStarted)
+					Server.SprintStarted:Fire(Player)
 				end,
 			},
 		},
@@ -113,7 +89,7 @@ const function createRuntime(Player: Player): PlayerRuntime
 				Transitions = { "Crouching" },
 
 				OnEnter = function()
-					fire(Server.CrouchEnded)
+					Server.CrouchEnded:Fire(Player)
 				end,
 			},
 
@@ -121,15 +97,13 @@ const function createRuntime(Player: Player): PlayerRuntime
 				Transitions = { "NoCrouch" },
 
 				OnEnter = function()
-					fire(Server.CrouchStarted)
+					Server.CrouchStarted:Fire(Player)
 				end,
 			},
 		},
 	})
 
-	-- NoDash -> Dashing -> Recovering -> NoDash. The two timeouts drive the whole cycle, so the server never
-	-- needs a task.delay of its own and a dash can never get stuck "on".
-	const DashStates = StateMachine.new({
+	const DashConfig: StateMachine.StateMachineConfig<string> = {
 		Initial = "NoDash",
 
 		States = {
@@ -138,69 +112,41 @@ const function createRuntime(Player: Player): PlayerRuntime
 			},
 
 			Dashing = {
-				Transitions = { "Recovering" },
-
-				OnEnter = function()
-					fire(Server.DashStarted)
-				end,
-
-				Timeout = {
-					Duration = Config.DashDuration,
-					To = "Recovering",
-				},
-			},
-
-			Recovering = {
 				Transitions = { "NoDash" },
 
 				OnEnter = function()
-					fire(Server.DashEnded)
+					Server.DashStarted:Fire(Player)
 				end,
 
 				Timeout = {
-					Duration = Config.DashCooldown,
+					Duration = Utils.DASH_DURATION,
 					To = "NoDash",
 				},
 			},
 		},
-	})
+	}
+	const DashStates = StateMachine.new(DashConfig)
 
 	SprintStates:Start()
 	CrouchStates:Start()
 	DashStates:Start()
-	Armed = true
-
-	const RuntimeTrove = Trove.new()
-	RuntimeTrove:Add(function()
-		SprintStates:Destroy()
-		CrouchStates:Destroy()
-		DashStates:Destroy()
-	end)
 
 	return {
 		SprintStates = SprintStates,
 		CrouchStates = CrouchStates,
 		DashStates = DashStates,
-		Trove = RuntimeTrove,
 	}
 end
 
-const function cancelSprint(Runtime: PlayerRuntime)
-	if Runtime.SprintStates:Is("Sprinting") then
-		Runtime.SprintStates:Transition("NoSprint")
-	end
-end
+const function destroyRuntime(Player: Player)
+	const Runtime = _runtimes[Player]
 
-const function cancelCrouch(Runtime: PlayerRuntime)
-	if Runtime.CrouchStates:Is("Crouching") then
-		Runtime.CrouchStates:Transition("NoCrouch")
+	if Runtime then
+		_runtimes[Player] = nil
+		Runtime.SprintStates:Destroy()
+		Runtime.CrouchStates:Destroy()
+		Runtime.DashStates:Destroy()
 	end
-end
-
--- A new character starts with default speed, so a player who died mid-sprint must not stay "Sprinting" on the server.
-const function resetStates(Runtime: PlayerRuntime)
-	cancelSprint(Runtime)
-	cancelCrouch(Runtime)
 end
 
 const function addPlayer(Player: Player)
@@ -208,30 +154,27 @@ const function addPlayer(Player: Player)
 		return
 	end
 
-	const Runtime = createRuntime(Player)
-	_runtimes[Player] = Runtime
+	_runtimes[Player] = createRuntime(Player)
 
-	Runtime.Trove:Connect(Player.CharacterAdded, function()
-		resetStates(Runtime)
+	-- Fresh states on every respawn, so sprint or crouch doesn't carry over.
+	_characterConnections[Player.UserId] = Player.CharacterAdded:Connect(function()
+		destroyRuntime(Player)
+		_runtimes[Player] = createRuntime(Player)
 	end)
 end
 
 const function removePlayer(Player: Player)
-	const Runtime = _runtimes[Player]
+	destroyRuntime(Player)
 
-	if Runtime then
-		_runtimes[Player] = nil
-		Runtime.Trove:Destroy()
+	if _characterConnections[Player.UserId] then
+		_characterConnections[Player.UserId]:Disconnect()
+		_characterConnections[Player.UserId] = nil
 	end
 
 	_sprintLimiter:Remove(Player)
 	_crouchLimiter:Remove(Player)
 	_dashLimiter:Remove(Player)
 end
-
---// Packet handlers //
--- ByteNet-style listeners receive (Data, Player). Player is nil-able in the type, so every handler checks it.
--- Handlers stay silent on rejection: anything a client can trigger must not be able to spam the server's output.
 
 const function onSprint(_Data: any, Player: Player?)
 	if not Player or not _sprintLimiter:Allow(Player) then
@@ -240,12 +183,12 @@ const function onSprint(_Data: any, Player: Player?)
 
 	const Runtime = _runtimes[Player]
 
-	-- Can't sprint while crouching or dashing.
-	if not Runtime or not Runtime.CrouchStates:Is("NoCrouch") or Runtime.DashStates:Is("Dashing") then
+	-- Can't sprint while crouching or dashing. --
+	if not Runtime or not Runtime.CrouchStates:Is("NoCrouch") or not Runtime.DashStates:Is("NoDash") then
 		return
 	end
 
-	-- Pressing sprint toggles it.
+	-- Pressing sprint toggles it. --
 	Runtime.SprintStates:Transition(if Runtime.SprintStates:Is("Sprinting") then "NoSprint" else "Sprinting")
 end
 
@@ -256,12 +199,14 @@ const function onCrouch(_Data: any, Player: Player?)
 
 	const Runtime = _runtimes[Player]
 
-	if not Runtime or Runtime.DashStates:Is("Dashing") then
+	if not Runtime or not Runtime.DashStates:Is("NoDash") then
 		return
 	end
 
-	-- Crouching cancels sprint and then proceeds (one key press, not two).
-	cancelSprint(Runtime)
+	-- Crouching cancels sprint and then proceeds. --
+	if Runtime.SprintStates:Is("Sprinting") then
+		Runtime.SprintStates:Transition("NoSprint")
+	end
 
 	Runtime.CrouchStates:Transition(if Runtime.CrouchStates:Is("Crouching") then "NoCrouch" else "Crouching")
 end
@@ -273,58 +218,33 @@ const function onDash(_Data: any, Player: Player?)
 
 	const Runtime = _runtimes[Player]
 
-	-- Only NoDash accepts a dash, so the cooldown is enforced by the state machine itself.
 	if not Runtime or not Runtime.DashStates:Is("NoDash") then
 		return
 	end
 
-	cancelSprint(Runtime)
-	cancelCrouch(Runtime)
-
+	-- Dashing leaves sprint and crouch as they were. --
 	Runtime.DashStates:Transition("Dashing")
 end
 
---// Public API (read-only; other systems must not poke the state machines directly) //
-
-function Server.isSprinting(Player: Player): boolean
-	const Runtime = _runtimes[Player]
-	return Runtime ~= nil and Runtime.SprintStates:Is("Sprinting")
-end
-
-function Server.isCrouching(Player: Player): boolean
-	const Runtime = _runtimes[Player]
-	return Runtime ~= nil and Runtime.CrouchStates:Is("Crouching")
-end
-
-function Server.isDashing(Player: Player): boolean
-	const Runtime = _runtimes[Player]
-	return Runtime ~= nil and Runtime.DashStates:Is("Dashing")
-end
-
---// Lifecycle //
-
-function Server.init() end
-
-function Server.start()
-	Network.packets.AttemptSprint.listen(onSprint)
-	Network.packets.AttemptCrouch.listen(onCrouch)
-	Network.packets.AttemptDash.listen(onDash)
-
-	_trove:Connect(Players.PlayerAdded, addPlayer)
-	_trove:Connect(Players.PlayerRemoving, removePlayer)
-
-	-- Players who joined before start() ran
-	for _, Player in Players:GetPlayers() do
-		addPlayer(Player)
+function Server.init()
+	if _initPromise then
+		return _initPromise
 	end
-end
 
-function Server.destroy()
-	_trove:Destroy()
+	_initPromise = Promise.try(function()
+		Network.packets.AttemptSprint.listen(onSprint)
+		Network.packets.AttemptCrouch.listen(onCrouch)
+		Network.packets.AttemptDash.listen(onDash)
 
-	for Player in _runtimes do
-		removePlayer(Player)
-	end
+		Players.PlayerAdded:Connect(addPlayer)
+		Players.PlayerRemoving:Connect(removePlayer)
+
+		for _, Player in Players:GetPlayers() do
+			addPlayer(Player)
+		end
+	end)
+
+	return _initPromise
 end
 
 return table.freeze(Server)

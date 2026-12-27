@@ -13,6 +13,7 @@ export type PlayerData = {
 	schemaVersion: number,
 	coins: number,
 	inventory: { number },
+	unlocks: { string },
 	statistics: {
 		kills: number,
 		deaths: number,
@@ -27,13 +28,19 @@ export type PlayerData = {
 --         Data.gold = Data.coins
 --         Data.coins = nil
 --     end
-const Steps: { Migrations.Step } = {}
+const Steps: { Migrations.Step } = {
+	-- v1 -> v2: unlockable moves
+	function(Saved)
+		Saved.unlocks = Saved.unlocks or {}
+	end,
+}
 
 --// Default profile
 const Template: PlayerData = {
 	schemaVersion = Migrations.CurrentVersion(Steps),
 	coins = GameConfig.Economy.StartingCoins,
 	inventory = { 1 }, -- Id 1 is the default box item.
+	unlocks = {},
 	statistics = {
 		kills = 0,
 		deaths = 0,

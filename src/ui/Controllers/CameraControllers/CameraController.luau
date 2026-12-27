@@ -1,69 +1,61 @@
 --!strict
 --!native
 
---[[
-	CameraController (client)
-	-------------------------
-	Field of view follows how fast the character is *actually* moving, instead of reacting to "sprint started"
-	packets. That one change gives you:
-	  * no TweenFOV packets and no FOV values scattered through server code
-	  * FOV that follows the sprint acceleration curve for free
-	  * a dash FOV punch with no extra code (dash speed is above MaxSprintSpeed, so alpha clamps to 1)
-	  * crouch, walk and standing still all settle back to MinFov on their own
-	Your other CameraPackets (SetCameraCFrame, etc.) can stay for cutscenes and effects.
-]]
+const Camera = game:GetService("Workspace").CurrentCamera :: Camera
 
---// Services //
-const Players = game:GetService("Players")
-const RunService = game:GetService("RunService")
+const Promise = require("@game/ReplicatedStorage/Packages/Promise")
 
---// Modules //
-const Config = require("@game/ReplicatedStorage/Shared/Config/MovementConfig")
+const TweenUtil = require("@game/ReplicatedStorage/UI/Utility/TweenUtils")
+const Network = require("@game/ReplicatedStorage/Network/CameraPackets")
 
-const LocalPlayer = Players.LocalPlayer
+local _cameraTween: Tween? = nil
+local _initPromise: any = nil
 
-local _connection: RBXScriptConnection? = nil
+const CameraTweenPreset = TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, 0)
 
 const CameraController = {}
 
-const function targetFov(): number
-	const Character = LocalPlayer.Character
-	const Root = Character and Character:FindFirstChild("HumanoidRootPart")
-
-	if not Root or not Root:IsA("BasePart") then
-		return Config.MinFov
-	end
-
-	const Velocity = Root.AssemblyLinearVelocity
-	const Speed = Vector3.new(Velocity.X, 0, Velocity.Z).Magnitude
-
-	-- 0 at walking speed (or slower), 1 at max sprint speed (or faster)
-	const Alpha = math.clamp((Speed - Config.WalkSpeed) / (Config.MaxSprintSpeed - Config.WalkSpeed), 0, 1)
-
-	return Config.MinFov + (Config.MaxFov - Config.MinFov) * Alpha
+const function TweenFOV(FOV: number)
+	TweenUtil.Play(Camera, CameraTweenPreset, { FieldOfView = FOV })
 end
 
-function CameraController.init() end
+const function TweenCameraCFrame(CameraCFrame: CFrame)
+	TweenUtil.Play(Camera, CameraTweenPreset, { CFrame = CameraCFrame })
+end
 
-function CameraController.start()
-	_connection = RunService.PreRender:Connect(function(DeltaTime: number)
-		const Camera = workspace.CurrentCamera
+const function SetFOV(FOV: number)
+	Camera.FieldOfView = FOV
+end
 
-		if not Camera then
-			return
-		end
+const function SetCameraCFrame(CameraCFrame: CFrame)
+	Camera.CFrame = CameraCFrame
+end
 
-		-- Frame-rate independent smoothing: the same feel at 30 fps and 240 fps.
-		const Blend = 1 - math.exp(-Config.FovSmoothing * DeltaTime)
-		Camera.FieldOfView += (targetFov() - Camera.FieldOfView) * Blend
+const function ResetCameraCFrame()
+	Camera.CFrame = CFrame.new(0, 0, 0)
+end
+
+const function ResetFOV()
+	Camera.FieldOfView = 70
+end
+
+function CameraController.init()
+	if _initPromise then
+		return _initPromise
+	end
+	_initPromise = Promise.try(function()
+		(Camera :: Camera).CameraType = Enum.CameraType.Custom;
+		(Camera :: Camera).CFrame = CFrame.new(Vector3.new(0, 5, -10), Vector3.new(0, 0, 0))
+
+		Network.packets.TweenFOV.listen(TweenFOV)
+		Network.packets.TweenCameraCFrame.listen(TweenCameraCFrame)
+		Network.packets.SetFOV.listen(SetFOV)
+		Network.packets.SetCameraCFrame.listen(SetCameraCFrame)
+		Network.packets.ResetCameraCFrame.listen(ResetCameraCFrame)
+		Network.packets.ResetFOV.listen(ResetFOV)
 	end)
+
+	return _initPromise
 end
 
-function CameraController.destroy()
-	if _connection then
-		_connection:Disconnect()
-		_connection = nil
-	end
-end
-
-return table.freeze(CameraController)
+return CameraController

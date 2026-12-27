@@ -51,71 +51,71 @@ const _buttons: { [string]: ButtonData } = {}
 
 const ButtonClass = {}
 
-function ButtonClass.NewButton(button: GuiButton, buttonInformation: NewButton): ButtonSignals
-	assert(not _buttons[buttonInformation.Id], `Button already registered: {buttonInformation.Id}`)
-	assert(button:IsA("GuiButton"), "Expected a GuiButton")
+function ButtonClass.NewButton(ButtonValue: GuiButton, ButtonInformation: NewButton): ButtonSignals
+	assert(not _buttons[ButtonInformation.Id], `Button already registered: {ButtonInformation.Id}`)
+	assert(ButtonValue:IsA("GuiButton"), "Expected a GuiButton")
 
 	-- Validate everything before connecting anything, so a typo can't leave half a button registered.
-	for eventName in buttonInformation.FunctionNames do
-		assert(VALID_EVENTS[eventName], `Unsupported button event "{eventName}"`)
+	for EventName in ButtonInformation.FunctionNames do
+		assert(VALID_EVENTS[EventName], `Unsupported button event "{EventName}"`)
 	end
 
-	const buttonSignals: ButtonSignals = {}
-	const buttonConnections: ButtonConnections = {}
+	const ButtonSignalsValue: ButtonSignals = {}
+	const ButtonConnectionsValue: ButtonConnections = {}
 
-	for eventName, callback in buttonInformation.FunctionNames do
-		const customSignal = Signal.new() :: SignalLike<...any>
-		customSignal:Connect(callback)
-		buttonSignals[eventName] = customSignal
+	for EventName, CallbackValue in ButtonInformation.FunctionNames do
+		const CustomSignal = Signal.new() :: SignalLike<...any>
+		CustomSignal:Connect(CallbackValue)
+		ButtonSignalsValue[EventName] = CustomSignal
 
-		const robloxSignal = (button :: any)[eventName] :: RBXScriptSignal
+		const RobloxSignal = (ButtonValue :: any)[EventName] :: RBXScriptSignal
 
-		buttonConnections[eventName] = robloxSignal:Connect(function(...)
-			customSignal:Fire(...)
+		ButtonConnectionsValue[EventName] = RobloxSignal:Connect(function(...)
+			CustomSignal:Fire(...)
 		end)
 	end
 
-	const id = buttonInformation.Id
+	const IdValue = ButtonInformation.Id
 
-	_buttons[id] = {
-		Button = button,
-		Signals = buttonSignals,
-		Connections = buttonConnections,
-		DestroyingConnection = button.Destroying:Once(function()
-			ButtonClass.RemoveButton(id)
+	_buttons[IdValue] = {
+		Button = ButtonValue,
+		Signals = ButtonSignalsValue,
+		Connections = ButtonConnectionsValue,
+		DestroyingConnection = ButtonValue.Destroying:Once(function()
+			ButtonClass.RemoveButton(IdValue)
 		end),
 	}
 
-	return buttonSignals
+	return ButtonSignalsValue
 end
 
-function ButtonClass.GetButton(id: string): ButtonData?
-	return _buttons[id]
+function ButtonClass.GetButton(IdValue: string): ButtonData?
+	return _buttons[IdValue]
 end
 
-function ButtonClass.RemoveButton(id: string): ()
-	const buttonData = _buttons[id]
+function ButtonClass.RemoveButton(IdValue: string): ()
+	const ButtonDataValue = _buttons[IdValue]
 
-	if not buttonData then
+	if not ButtonDataValue then
 		return
 	end
 
-	_buttons[id] = nil
+	_buttons[IdValue] = nil
 
-	buttonData.DestroyingConnection:Disconnect()
+	ButtonDataValue.DestroyingConnection:Disconnect()
 
-	for _, connection in buttonData.Connections do
-		connection:Disconnect()
+	for _, Connection in ButtonDataValue.Connections do
+		Connection:Disconnect()
 	end
 
-	for _, signal in buttonData.Signals do
-		signal:Destroy()
+	for _, NewSignal in ButtonDataValue.Signals do
+		NewSignal:Destroy()
 	end
 end
 
 function ButtonClass.DestroyAll(): ()
-	for id in _buttons do
-		ButtonClass.RemoveButton(id)
+	for IdValue in _buttons do
+		ButtonClass.RemoveButton(IdValue)
 	end
 end
 
