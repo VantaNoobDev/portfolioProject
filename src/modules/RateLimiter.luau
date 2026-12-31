@@ -9,18 +9,21 @@ export type RateLimiter = {
 	Clear: (self: RateLimiter) -> (),
 }
 
-type Bucket = { Tokens: number, UpdatedAt: number }
-
 type RateLimiterInternal = RateLimiter & {
 	_capacity: number,
 	_refillPerSecond: number,
-	_buckets: { [any]: Bucket },
+	_buckets: { [any]: buffer },
 	_lastPrune: number,
 	_clock: () -> number,
 }
 
 --// Constants
 const PRUNE_INTERVAL = 30
+
+-- Bucket layout: two f64 in one buffer. f64 because os.clock() loses too much precision as f32.
+const TOKENS = 0
+const UPDATED_AT = 8
+const BUCKET_SIZE = 16
 
 --// Constructor
 const RateLimiter = {}
@@ -48,6 +51,8 @@ end
 -- A Cost above Capacity can never be allowed.
 function RateLimiter.Allow(self: RateLimiterInternal, Key: unknown, Cost: number?): boolean
 	const ActualCost = Cost or 1
+	-- A negative cost would add tokens past Capacity.
+	assert(ActualCost >= 0, "Cost must be >= 0")
 	const Now = self._clock()
 
 	if Now - self._lastPrune >= PRUNE_INTERVAL then
@@ -55,22 +60,23 @@ function RateLimiter.Allow(self: RateLimiterInternal, Key: unknown, Cost: number
 	end
 
 	local Bucket = self._buckets[Key]
+	local Tokens: number
 
 	if Bucket then
-		const Elapsed = Now - Bucket.UpdatedAt
-		Bucket.Tokens = math.min(self._capacity, Bucket.Tokens + Elapsed * self._refillPerSecond)
-		Bucket.UpdatedAt = Now
+		const Elapsed = Now - buffer.readf64(Bucket, UPDATED_AT)
+		Tokens = math.min(self._capacity, buffer.readf64(Bucket, TOKENS) + Elapsed * self._refillPerSecond)
 	else
-		Bucket = { Tokens = self._capacity, UpdatedAt = Now }
+		Bucket = buffer.create(BUCKET_SIZE)
 		self._buckets[Key] = Bucket
+		Tokens = self._capacity
 	end
 
-	if Bucket.Tokens < ActualCost then
-		return false
-	end
+	const Allowed = Tokens >= ActualCost
 
-	Bucket.Tokens -= ActualCost
-	return true
+	buffer.writef64(Bucket, TOKENS, if Allowed then Tokens - ActualCost else Tokens)
+	buffer.writef64(Bucket, UPDATED_AT, Now)
+
+	return Allowed
 end
 
 function RateLimiter.Remove(self: RateLimiterInternal, Key: unknown)
@@ -83,7 +89,9 @@ function RateLimiter.Prune(self: RateLimiterInternal)
 	const Now = self._clock()
 
 	for Key, Bucket in self._buckets do
-		if Bucket.Tokens + (Now - Bucket.UpdatedAt) * self._refillPerSecond >= self._capacity then
+		const Elapsed = Now - buffer.readf64(Bucket, UPDATED_AT)
+
+		if buffer.readf64(Bucket, TOKENS) + Elapsed * self._refillPerSecond >= self._capacity then
 			self._buckets[Key] = nil
 		end
 	end

@@ -203,22 +203,18 @@ function StateMachine.new<State>(Config: StateMachineConfig<State>): StateMachin
 
 	-- Validate the configuration before creating the machine.
 	for Name, StateData in Config.States do
-		local Allowed = StateData.Transitions
+		-- nil means any state is allowed, so it must stay nil for the checks below.
+		const Allowed = StateData.Transitions
 
-		if not Allowed then
-			Allowed = {}
-		end
-		for _, Target in Allowed :: any do
+		for _, Target in (Allowed or {}) :: any do
 			assert(
 				Config.States[Target] ~= nil,
 				`State "{tostring(Name)}" allows unknown transition "{tostring(Target)}"`
 			)
 		end
 
-		if not StateData.Events then
-			StateData.Events = {}
-		end
-		for Event, Handler in StateData.Events :: any do
+		-- Don't write into the caller's config: it may be frozen or shared.
+		for Event, Handler in (StateData.Events or {}) :: any do
 			-- Function handlers pick their target at runtime, so only static targets can be checked.
 			if type(Handler) ~= "function" then
 				assert(

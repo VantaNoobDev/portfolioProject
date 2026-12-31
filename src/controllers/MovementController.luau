@@ -34,6 +34,8 @@ const NORMAL_SPEED: number = 16
 const SPRINT_SPEED: number = 24
 const CROUCH_SPEED: number = 8
 
+const POOL_WARM_COUNT: number = 10
+
 local _pool: any = nil
 
 const function createPool()
@@ -177,7 +179,7 @@ function Controller.init()
 
 	_initPromise = Promise.try(function()
 		_pool = createPool()
-		_pool:Warm(Utils.CLIENT_POOL_WARM_COUNT)
+		_pool:Warm(POOL_WARM_COUNT)
 	end)
 
 	return _initPromise

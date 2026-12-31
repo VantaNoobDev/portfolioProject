@@ -251,7 +251,7 @@ end
 function Server.destroy(self: any)
 	if self.CharacterConnections then
 		for Player in table.clone(self.CharacterConnections) do
-			removePlayer(self, Player)
+			removePlayer(self, Player :: Player)
 		end
 	end
 
